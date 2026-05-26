@@ -1,5 +1,9 @@
 
 <!-- effect-solutions:start -->
+## Project Goal
+
+Build a system that turns unstructured financial data from SEC EDGAR filings into structured objects.
+
 ## Effect Best Practices
 
 **IMPORTANT:** Always consult effect-solutions before writing Effect code.

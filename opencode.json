@@ -7,12 +7,12 @@
       "options": {
         "baseURL": "https://api.portkey.ai/v1",
         "headers": {
-          "x-portkey-api-key": "{env:CODING_AGENT_KEY}"
+          "x-portkey-api-key": "{env:CODING_AGENT_API_KEY}"
         }
       },
       "models": {
-        "gpt-5.3-codex": { "name": "gpt-5.3-codex" },
-        "gpt-5.4-mini": { "name": "gpt-5.4-mini" }
+        "gpt-5.4": { "name": "GPT 5.4" },
+        "gpt-5.4-mini": { "name": "GPT 5.4 Mini" }
       }
     }
   },

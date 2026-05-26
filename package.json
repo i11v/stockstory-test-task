@@ -1,0 +1,18 @@
+{
+  "name": "stockstory-test-task",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "prepare": "effect-language-service patch",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@effect/language-service": "^0.86.2",
+    "@types/bun": "latest",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "effect": "^4.0.0-beta.70"
+  }
+}

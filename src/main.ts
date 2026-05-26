@@ -23,7 +23,7 @@ const program = Effect.gen(function* () {
   for (const result of results) {
     if (result.type === "success") {
       yield* Console.log(
-        `[success] ${result.fileName}: ${result.originalLength} -> ${result.cleanedLength}`,
+        `[success] ${result.fileName}: ${result.documentMetrics.blockCount} blocks, ${result.documentMetrics.segmentCount} segments, ${result.facts.length} facts`,
       )
       continue
     }

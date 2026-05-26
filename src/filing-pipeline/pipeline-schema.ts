@@ -1,5 +1,8 @@
 import { Schema } from "effect"
 
+import { DocumentMetrics } from "./document-schema.js"
+import { ExtractedFact, UsageMetrics } from "./fact-schema.js"
+
 export const PipelineInput = Schema.Struct({
   fileName: Schema.String,
   html: Schema.String,
@@ -10,9 +13,10 @@ export type PipelineInput = typeof PipelineInput.Type
 export const PipelineSuccess = Schema.Struct({
   type: Schema.Literal("success"),
   fileName: Schema.String,
-  originalLength: Schema.Number,
-  cleanedLength: Schema.Number,
   cleanedHtml: Schema.String,
+  documentMetrics: DocumentMetrics,
+  facts: Schema.Array(ExtractedFact),
+  usage: UsageMetrics,
 })
 
 export type PipelineSuccess = typeof PipelineSuccess.Type
@@ -31,15 +35,17 @@ export type PipelineResult = typeof PipelineResult.Type
 
 export const makePipelineSuccess = (input: {
   readonly fileName: string
-  readonly originalLength: number
-  readonly cleanedLength: number
   readonly cleanedHtml: string
+  readonly documentMetrics: typeof DocumentMetrics.Type
+  readonly facts: ReadonlyArray<typeof ExtractedFact.Type>
+  readonly usage: typeof UsageMetrics.Type
 }): PipelineSuccess => ({
   type: "success",
   fileName: input.fileName,
-  originalLength: input.originalLength,
-  cleanedLength: input.cleanedLength,
   cleanedHtml: input.cleanedHtml,
+  documentMetrics: input.documentMetrics,
+  facts: [...input.facts],
+  usage: input.usage,
 })
 
 export const makePipelineError = (input: {

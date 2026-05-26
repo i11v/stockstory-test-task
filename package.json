@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "prepare": "effect-language-service patch",
+    "inspect:segments": "bun src/inspect-segments.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },

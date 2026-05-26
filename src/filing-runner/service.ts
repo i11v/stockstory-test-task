@@ -5,7 +5,7 @@ import {
   type PipelineResult,
   formatUnknownError,
   makePipelineError,
-} from "../filing-pipeline/schema.js"
+} from "../filing-pipeline/pipeline-schema.js"
 import { FilingPipeline } from "../filing-pipeline/service.js"
 import { FilingSource, filingSourceLiveLayer } from "./source.js"
 

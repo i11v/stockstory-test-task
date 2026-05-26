@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 
-import { HtmlCleanup, htmlCleanupLiveLayer } from "../src/filing-pipeline/html-cleanup.js"
+import { HtmlCleanup, htmlCleanupLiveLayer } from "../html-cleanup.js"
 
 const runCleanup = (html: string) =>
   Effect.gen(function* () {

@@ -8,7 +8,7 @@ import {
   makePipelineError,
   makePipelineSuccess,
 } from "./schema.js"
-import { HtmlCleanup } from "./html-cleanup.js"
+import { HtmlCleanup, htmlCleanupLiveLayer } from "./html-cleanup.js"
 
 export class FilingPipeline extends Context.Service<
   FilingPipeline,
@@ -46,4 +46,4 @@ export const filingPipelineLiveLayer = Layer.effect(
 
     return { run }
   }),
-)
+).pipe(Layer.provide(htmlCleanupLiveLayer))

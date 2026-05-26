@@ -7,7 +7,7 @@ import {
   makePipelineError,
 } from "../filing-pipeline/schema.js"
 import { FilingPipeline } from "../filing-pipeline/service.js"
-import { FilingSource } from "./source.js"
+import { FilingSource, filingSourceLiveLayer } from "./source.js"
 
 const RUNNER_CONCURRENCY = 4
 
@@ -52,4 +52,4 @@ export const filingRunnerLiveLayer = Layer.effect(
 
     return { runDirectory }
   }),
-)
+).pipe(Layer.provide(filingSourceLiveLayer))

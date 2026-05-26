@@ -1,10 +1,11 @@
 {
   "name": "stockstory-test-task",
-  "module": "index.ts",
+  "module": "src/main.ts",
   "type": "module",
   "private": true,
   "scripts": {
     "prepare": "effect-language-service patch",
+    "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
@@ -13,6 +14,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
+    "cheerio": "^1.2.0",
     "effect": "^4.0.0-beta.70"
   }
 }

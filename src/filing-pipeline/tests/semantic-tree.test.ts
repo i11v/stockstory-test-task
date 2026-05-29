@@ -132,4 +132,5 @@ describe("SemanticTreeProjector", () => {
       "<p>Beta <br> value</p>",
     )
   })
+
 })

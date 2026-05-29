@@ -1,3 +1,4 @@
+import { isTag } from "domhandler"
 import type { AnyNode, Element, Node as DomNode } from "domhandler"
 import * as Context from "effect/Context"
 import { Effect, Layer } from "effect"
@@ -130,8 +131,37 @@ const CONTAINER_TAG_NAMES = new Set([
   "col",
   "caption",
 ])
-const DENIED_TAG_NAMES = new Set(["script", "style", "head", "title", "meta", "link"])
+const DENIED_TAG_NAMES = new Set(["script", "style", "head", "title", "meta", "link", "noscript"])
+const TRANSPORT_WRAPPER_TAG_NAMES = new Set(["document", "text"])
+const GENERIC_TRANSPARENT_WRAPPER_TAG_NAMES = new Set([
+  "html",
+  "body",
+  "main",
+  "section",
+  "article",
+  "div",
+  "figure",
+  "figcaption",
+  "details",
+  "summary",
+  "thead",
+  "tbody",
+  "tfoot",
+  "tr",
+  "td",
+  "th",
+  "colgroup",
+  "col",
+  "caption",
+])
+const CHROME_WRAPPER_TAG_NAMES = new Set(["header", "footer", "nav", "aside"])
+const CONTROL_WRAPPER_TAG_NAMES = new Set(["button"])
+const INTERACTIVE_CONTROL_TAG_NAMES = new Set(["button", "input", "select", "option", "textarea"])
+const DATA_ENTRY_CONTROL_TAG_NAMES = new Set(["input", "select", "option", "textarea"])
+const TRANSPORT_METADATA_TAG_NAMES = new Set(["type", "sequence", "filename", "description"])
 const MEANINGFUL_ATTRIBUTE_NAMES = new Set(["alt", "title", "aria-label", "content"])
+
+type WrapperCategory = "transport" | "generic" | "chrome" | "control" | "none"
 
 export class SemanticTreeProjector extends Context.Service<
   SemanticTreeProjector,
@@ -158,17 +188,15 @@ const uniqueStrings = (values: ReadonlyArray<string>): Array<string> => {
   })
 }
 
-const isElement = (node: AnyNode): node is Element => node.type === "tag"
-
 const getTextNode = (node: AnyNode): TextSourceNode | null =>
   (node as { readonly type?: string }).type === "text" ? (node as TextSourceNode) : null
 
 const buildXPath = (node: AnyNode): string => {
   const parent = node.parent
 
-  if (isElement(node)) {
+  if (isTag(node)) {
     const siblings = parent?.children.filter(
-      (child): child is Element => isElement(child) && child.name === node.name,
+      (child): child is Element => isTag(child) && child.name === node.name,
     )
     const index = siblings === undefined ? 1 : siblings.findIndex((sibling) => sibling === node) + 1
     const currentSegment = `${node.name.toLowerCase()}[${index}]`
@@ -205,6 +233,26 @@ const hasMeaningfulAttributes = (element: Element): boolean =>
   Object.entries(element.attribs ?? {}).some(
     ([name, value]) => MEANINGFUL_ATTRIBUTE_NAMES.has(name.toLowerCase()) && normalizeText(value).length > 0,
   )
+
+const classifyWrapperCategory = (tagName: string): WrapperCategory => {
+  if (TRANSPORT_WRAPPER_TAG_NAMES.has(tagName)) {
+    return "transport"
+  }
+
+  if (CHROME_WRAPPER_TAG_NAMES.has(tagName)) {
+    return "chrome"
+  }
+
+  if (CONTROL_WRAPPER_TAG_NAMES.has(tagName)) {
+    return "control"
+  }
+
+  if (GENERIC_TRANSPARENT_WRAPPER_TAG_NAMES.has(tagName)) {
+    return "generic"
+  }
+
+  return "none"
+}
 
 const classifyElementKind = (tagName: string): RuntimeElementNode["kind"] => {
   if (HEADING_TAG_NAMES.has(tagName)) {
@@ -318,6 +366,32 @@ const buildDomLink = (nodes: ReadonlyArray<AnyNode>): RuntimeDomLink =>
     ? { type: "single", nodes: [nodes[0]!] }
     : { type: "multiple", nodes: [...nodes] }
 
+const buildTransparentContainerNode = (input: {
+  readonly element: Element
+  readonly tagName: string
+  readonly children: ReadonlyArray<RuntimeSemanticNode>
+  readonly state: ProjectionState
+}): RuntimeElementNode | null => {
+  if (input.children.length === 0) {
+    return null
+  }
+
+  const lineage = buildElementLineage(input.element, input.children)
+
+  if (lineage === null) {
+    return null
+  }
+
+  return {
+    nodeId: buildNodeId(input.state, "container"),
+    kind: "container",
+    tagName: input.tagName,
+    lineage,
+    children: [...input.children],
+    domLink: { type: "single", nodes: [input.element] },
+  }
+}
+
 const extractMetadata = ($: ReturnType<typeof load>): DocumentMetadata => {
   const titleText = normalizeText($("head > title").first().text())
   const metaTags: Array<DocumentMetadataTag> = []
@@ -351,7 +425,11 @@ const extractMetadata = ($: ReturnType<typeof load>): DocumentMetadata => {
   }
 }
 
-const projectNode = (node: AnyNode, state: ProjectionState): RuntimeSemanticNode | null => {
+const projectNode = (
+  node: AnyNode,
+  state: ProjectionState,
+  insideTransportEnvelope = false,
+): RuntimeSemanticNode | null => {
   const textNode = getTextNode(node)
 
   if (textNode !== null) {
@@ -375,7 +453,7 @@ const projectNode = (node: AnyNode, state: ProjectionState): RuntimeSemanticNode
     }
   }
 
-  if (!isElement(node)) {
+  if (!isTag(node)) {
     return null
   }
 
@@ -385,9 +463,36 @@ const projectNode = (node: AnyNode, state: ProjectionState): RuntimeSemanticNode
     return null
   }
 
+  const nextInsideTransportEnvelope =
+    insideTransportEnvelope || TRANSPORT_WRAPPER_TAG_NAMES.has(tagName)
+
+  if (insideTransportEnvelope && TRANSPORT_METADATA_TAG_NAMES.has(tagName)) {
+    const descendantChildren = node.children
+      .filter((child) => getTextNode(child) === null)
+      .map((child) => projectNode(child, state, nextInsideTransportEnvelope))
+      .filter((child): child is RuntimeSemanticNode => child !== null)
+
+    return buildTransparentContainerNode({
+      element: node,
+      tagName,
+      children: descendantChildren,
+      state,
+    })
+  }
+
   const children = node.children
-    .map((child) => projectNode(child, state))
+    .map((child) => projectNode(child, state, nextInsideTransportEnvelope))
     .filter((child): child is RuntimeSemanticNode => child !== null)
+
+  if (TRANSPORT_WRAPPER_TAG_NAMES.has(tagName)) {
+    return buildTransparentContainerNode({
+      element: node,
+      tagName,
+      children,
+      state,
+    })
+  }
+
   const kind = classifyElementKind(tagName)
 
   if (kind !== "rule" && children.length === 0 && !hasMeaningfulAttributes(node)) {
@@ -416,8 +521,20 @@ const flattenTransparentContainers = (
   const flattened: Array<RuntimeSemanticNode> = []
 
   for (const node of nodes) {
-    if (node.kind === "container") {
+    if (node.kind === "container" && isControlDominatedContainer(node)) {
+      continue
+    }
+
+    if (node.kind === "container" && classifyWrapperCategory(node.tagName) === "generic") {
       flattened.push(...flattenTransparentContainers(node.children))
+      continue
+    }
+
+    if (node.kind === "container") {
+      flattened.push({
+        ...node,
+        children: flattenTransparentContainers(node.children),
+      })
       continue
     }
 
@@ -425,6 +542,94 @@ const flattenTransparentContainers = (
   }
 
   return flattened
+}
+
+const visitNode = (
+  node: RuntimeSemanticNode,
+  visit: (candidate: RuntimeSemanticNode) => void,
+): void => {
+  visit(node)
+
+  if (node.kind === "text") {
+    return
+  }
+
+  for (const child of node.children) {
+    visitNode(child, visit)
+  }
+}
+
+const someNode = (
+  node: RuntimeSemanticNode,
+  predicate: (candidate: RuntimeSemanticNode) => boolean,
+): boolean => {
+  let matched = false
+
+  visitNode(node, (candidate) => {
+    if (matched || !predicate(candidate)) {
+      return
+    }
+
+    matched = true
+  })
+
+  return matched
+}
+
+const hasDescendantKind = (
+  node: RuntimeSemanticNode,
+  kind: RuntimeSemanticNode["kind"],
+): boolean => someNode(node, (candidate) => candidate !== node && candidate.kind === kind)
+
+const hasDescendantTagName = (node: RuntimeSemanticNode, tagNames: ReadonlySet<string>): boolean =>
+  someNode(
+    node,
+    (candidate) =>
+      candidate !== node &&
+      candidate.kind !== "text" &&
+      "tagName" in candidate &&
+      tagNames.has(candidate.tagName),
+  )
+
+const countDescendantTagName = (node: RuntimeSemanticNode, tagName: string): number => {
+  let count = 0
+
+  visitNode(node, (candidate) => {
+    if (
+      candidate !== node &&
+      candidate.kind !== "text" &&
+      "tagName" in candidate &&
+      candidate.tagName === tagName
+    ) {
+      count += 1
+    }
+  })
+
+  return count
+}
+
+const hasNarrativeBlockDescendant = (node: RuntimeSemanticNode): boolean =>
+  someNode(
+    node,
+    (candidate) =>
+      candidate !== node &&
+      (candidate.kind === "paragraph" || candidate.kind === "quote" || candidate.kind === "list"),
+  )
+
+const isControlDominatedContainer = (node: RuntimeElementNode): boolean => {
+  if (hasDescendantTagName(node, DATA_ENTRY_CONTROL_TAG_NAMES) && !hasDescendantKind(node, "table")) {
+    return true
+  }
+
+  if (!hasDescendantTagName(node, INTERACTIVE_CONTROL_TAG_NAMES)) {
+    return false
+  }
+
+  if (hasDescendantKind(node, "table") || hasNarrativeBlockDescendant(node)) {
+    return false
+  }
+
+  return !hasDescendantKind(node, "heading")
 }
 
 const buildSectionNode = (
@@ -447,6 +652,124 @@ const buildSectionNode = (
   }
 }
 
+const isNarrativeSectionChild = (node: RuntimeSemanticNode): boolean => {
+  if (
+    node.kind === "heading" ||
+    node.kind === "paragraph" ||
+    node.kind === "quote" ||
+    node.kind === "table"
+  ) {
+    return true
+  }
+
+  if (node.kind === "list") {
+    return !hasDescendantTagName(node, INTERACTIVE_CONTROL_TAG_NAMES)
+  }
+
+  return hasNarrativeBlockDescendant(node)
+}
+
+const stripControlAdjacentRuns = (
+  children: ReadonlyArray<RuntimeSemanticNode>,
+): Array<RuntimeSemanticNode> => {
+  const stripped: Array<RuntimeSemanticNode> = []
+  let index = 0
+
+  while (index < children.length) {
+    const child = children[index]
+
+    if (child !== undefined && isNarrativeSectionChild(child)) {
+      stripped.push(child)
+      index += 1
+      continue
+    }
+
+    const run: Array<RuntimeSemanticNode> = []
+    let runHasInteractiveControls = false
+
+    while (index < children.length) {
+      const runChild = children[index]
+
+      if (runChild === undefined || isNarrativeSectionChild(runChild)) {
+        break
+      }
+
+      run.push(runChild)
+      runHasInteractiveControls ||= hasDescendantTagName(runChild, INTERACTIVE_CONTROL_TAG_NAMES)
+      index += 1
+    }
+
+    if (!runHasInteractiveControls) {
+      stripped.push(...run)
+    }
+  }
+
+  return stripped
+}
+
+const isPageNumberOnlyText = (text: string): boolean =>
+  /^(?:page\s+)?-?\s*\d{1,3}\s*-?(?:\s+(?:of|\/|-)\s*\d{1,3})?$/i.test(text)
+
+const hasAncestorTagName = (node: RuntimeSemanticNode, tagNames: ReadonlySet<string>): boolean => {
+  for (const domNode of node.domLink.nodes) {
+    let current: DomNode | null | undefined = domNode
+
+    while (current !== null && current !== undefined && current.type !== "root") {
+      if (isTag(current) && tagNames.has(current.name.toLowerCase())) {
+        return true
+      }
+
+      current = current.parent
+    }
+  }
+
+  return false
+}
+
+const isTrivialSection = (node: RuntimeSectionNode): boolean => {
+  const renderedText = normalizeText(renderText(node))
+  const renderedWordCount = renderedText.length === 0 ? 0 : renderedText.split(/\s+/).length
+
+  if (renderedText.length === 0) {
+    return true
+  }
+
+  if (isPageNumberOnlyText(renderedText)) {
+    return true
+  }
+
+  if (
+    !hasNarrativeBlockDescendant(node) &&
+    !hasDescendantKind(node, "table") &&
+    countDescendantTagName(node, "a") >= 2 &&
+    renderedWordCount <= 12
+  ) {
+    return true
+  }
+
+  if (hasAncestorTagName(node, CHROME_WRAPPER_TAG_NAMES) && !hasNarrativeBlockDescendant(node)) {
+    return true
+  }
+
+  if (
+    hasAncestorTagName(node, CHROME_WRAPPER_TAG_NAMES) &&
+    !hasDescendantKind(node, "heading") &&
+    countDescendantTagName(node, "a") >= 5
+  ) {
+    return true
+  }
+
+  if (hasDescendantTagName(node, DATA_ENTRY_CONTROL_TAG_NAMES)) {
+    return true
+  }
+
+  if (hasDescendantTagName(node, INTERACTIVE_CONTROL_TAG_NAMES) && !hasNarrativeBlockDescendant(node)) {
+    return true
+  }
+
+  return renderedText === "Expand"
+}
+
 const synthesizeDocumentChildren = (
   children: ReadonlyArray<RuntimeSemanticNode>,
   state: ProjectionState,
@@ -456,11 +779,19 @@ const synthesizeDocumentChildren = (
   let pendingSectionChildren: Array<RuntimeSemanticNode> = []
 
   const flushSection = () => {
-    if (pendingSectionChildren.length === 0) {
+    const sectionChildren = stripControlAdjacentRuns(pendingSectionChildren)
+
+    if (sectionChildren.length === 0) {
+      pendingSectionChildren = []
       return
     }
 
-    result.push(buildSectionNode(state, pendingSectionChildren))
+    const section = buildSectionNode(state, sectionChildren)
+
+    if (!isTrivialSection(section)) {
+      result.push(section)
+    }
+
     pendingSectionChildren = []
   }
 
@@ -468,6 +799,21 @@ const synthesizeDocumentChildren = (
     if (child.kind === "rule") {
       flushSection()
       continue
+    }
+
+    if (child.kind === "container") {
+      const wrapperCategory = classifyWrapperCategory(child.tagName)
+
+      if (wrapperCategory === "control") {
+        flushSection()
+        continue
+      }
+
+      if (wrapperCategory === "chrome") {
+        flushSection()
+        result.push(...synthesizeDocumentChildren(child.children, state))
+        continue
+      }
     }
 
     if (child.kind === "table") {
@@ -601,7 +947,7 @@ const getProjectionRoots = ($: ReturnType<typeof load>): ReadonlyArray<AnyNode> 
 
   if (htmlElement !== undefined) {
     return htmlElement.children.filter(
-      (child) => !(isElement(child) && child.name.toLowerCase() === "head"),
+      (child) => !(isTag(child) && child.name.toLowerCase() === "head"),
     )
   }
 

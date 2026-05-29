@@ -1,55 +1,123 @@
 import { Schema } from "effect"
 
-import { SourceReference } from "./fact-schema.js"
-
 const NonNegativeNumber = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))
 
-export const DocumentBlockKind = Schema.Literals([
+export const SemanticLineage = Schema.Struct({
+  startIndex: NonNegativeNumber,
+  endIndex: NonNegativeNumber,
+  xpaths: Schema.Array(Schema.String),
+})
+
+export type SemanticLineage = typeof SemanticLineage.Type
+
+export const DocumentMetadataTag = Schema.Struct({
+  name: Schema.NullOr(Schema.String),
+  property: Schema.NullOr(Schema.String),
+  httpEquiv: Schema.NullOr(Schema.String),
+  content: Schema.String,
+})
+
+export type DocumentMetadataTag = typeof DocumentMetadataTag.Type
+
+export const DocumentMetadata = Schema.Struct({
+  title: Schema.NullOr(Schema.String),
+  metaTags: Schema.Array(DocumentMetadataTag),
+})
+
+export type DocumentMetadata = typeof DocumentMetadata.Type
+
+export const SemanticNodeKind = Schema.Literals([
+  "document",
+  "section",
   "heading",
   "paragraph",
+  "quote",
+  "list",
   "list-item",
   "table",
+  "container",
+  "inline",
+  "rule",
+  "text",
 ])
 
-export type DocumentBlockKind = typeof DocumentBlockKind.Type
+export type SemanticNodeKind = typeof SemanticNodeKind.Type
 
-export const DocumentBlock = Schema.Struct({
-  blockId: Schema.String,
-  kind: DocumentBlockKind,
-  text: Schema.String,
-  sources: Schema.Array(SourceReference),
-})
+export interface SemanticNodeBase {
+  readonly nodeId: string
+  readonly kind: SemanticNodeKind
+  readonly lineage: SemanticLineage
+}
 
-export type DocumentBlock = typeof DocumentBlock.Type
+export interface DocumentNode extends SemanticNodeBase {
+  readonly kind: "document"
+  readonly metadata: DocumentMetadata
+  readonly children: ReadonlyArray<SemanticNode>
+}
 
-export const FilingDocument = Schema.Struct({
-  fileName: Schema.String,
-  html: Schema.String,
-  blocks: Schema.Array(DocumentBlock),
-})
+export interface SectionNode extends SemanticNodeBase {
+  readonly kind: "section"
+  readonly headingNodeIds: ReadonlyArray<string>
+  readonly children: ReadonlyArray<SemanticNode>
+}
 
-export type FilingDocument = typeof FilingDocument.Type
+export interface ElementSemanticNode extends SemanticNodeBase {
+  readonly kind:
+    | "heading"
+    | "paragraph"
+    | "quote"
+    | "list"
+    | "list-item"
+    | "table"
+    | "container"
+    | "inline"
+    | "rule"
+  readonly tagName: string
+  readonly children: ReadonlyArray<SemanticNode>
+}
 
-export const DocumentSegmentKind = Schema.Literals(["heading", "narrative", "table"])
+export interface TextNode extends SemanticNodeBase {
+  readonly kind: "text"
+  readonly text: string
+}
 
-export type DocumentSegmentKind = typeof DocumentSegmentKind.Type
+export type SemanticNode = DocumentNode | SectionNode | ElementSemanticNode | TextNode
 
-export const DocumentSegment = Schema.Struct({
-  segmentId: Schema.String,
-  kind: DocumentSegmentKind,
-  heading: Schema.NullOr(Schema.String),
-  text: Schema.String,
-  blockIds: Schema.Array(Schema.String),
-  sources: Schema.Array(SourceReference),
-})
+export type FlattenedRecordKind = "section" | "table"
 
-export type DocumentSegment = typeof DocumentSegment.Type
+export interface FlattenedRecordBase {
+  readonly recordId: string
+  readonly kind: FlattenedRecordKind
+  readonly semanticNodeId: string
+  readonly lineage: SemanticLineage
+  readonly html: string
+  readonly text: string
+}
+
+export interface FlattenedSectionRecord extends FlattenedRecordBase {
+  readonly kind: "section"
+  readonly headingNodeIds: ReadonlyArray<string>
+  readonly childNodeIds: ReadonlyArray<string>
+}
+
+export interface FlattenedTableRecord extends FlattenedRecordBase {
+  readonly kind: "table"
+}
+
+export type FlattenedRecord = FlattenedSectionRecord | FlattenedTableRecord
+
+export interface SemanticDocument {
+  readonly fileName: string
+  readonly html: string
+  readonly tree: DocumentNode
+  readonly flattened: ReadonlyArray<FlattenedRecord>
+}
 
 export const DocumentMetrics = Schema.Struct({
-  blockCount: NonNegativeNumber,
-  segmentCount: NonNegativeNumber,
-  tableSegmentCount: NonNegativeNumber,
-  narrativeSegmentCount: NonNegativeNumber,
+  semanticNodeCount: NonNegativeNumber,
+  sectionCount: NonNegativeNumber,
+  tableCount: NonNegativeNumber,
+  flattenedRecordCount: NonNegativeNumber,
 })
 
 export type DocumentMetrics = typeof DocumentMetrics.Type

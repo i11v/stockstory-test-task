@@ -1,48 +1,38 @@
-import { Schema } from "effect"
+import type { DocumentMetrics, SemanticDocument } from "./document-schema.js"
+import type { ExtractedFact, UsageMetrics } from "./fact-schema.js"
 
-import { DocumentMetrics } from "./document-schema.js"
-import { ExtractedFact, UsageMetrics } from "./fact-schema.js"
+export type PipelineInput = {
+  readonly fileName: string
+  readonly html: string
+}
 
-export const PipelineInput = Schema.Struct({
-  fileName: Schema.String,
-  html: Schema.String,
-})
+export type PipelineSuccess = {
+  readonly type: "success"
+  readonly fileName: string
+  readonly document: SemanticDocument
+  readonly documentMetrics: DocumentMetrics
+  readonly facts: ReadonlyArray<ExtractedFact>
+  readonly usage: UsageMetrics
+}
 
-export type PipelineInput = typeof PipelineInput.Type
+export type PipelineError = {
+  readonly type: "error"
+  readonly fileName: string
+  readonly message: string
+}
 
-export const PipelineSuccess = Schema.Struct({
-  type: Schema.Literal("success"),
-  fileName: Schema.String,
-  cleanedHtml: Schema.String,
-  documentMetrics: DocumentMetrics,
-  facts: Schema.Array(ExtractedFact),
-  usage: UsageMetrics,
-})
-
-export type PipelineSuccess = typeof PipelineSuccess.Type
-
-export const PipelineError = Schema.Struct({
-  type: Schema.Literal("error"),
-  fileName: Schema.String,
-  message: Schema.String,
-})
-
-export type PipelineError = typeof PipelineError.Type
-
-export const PipelineResult = Schema.Union([PipelineSuccess, PipelineError])
-
-export type PipelineResult = typeof PipelineResult.Type
+export type PipelineResult = PipelineSuccess | PipelineError
 
 export const makePipelineSuccess = (input: {
   readonly fileName: string
-  readonly cleanedHtml: string
-  readonly documentMetrics: typeof DocumentMetrics.Type
-  readonly facts: ReadonlyArray<typeof ExtractedFact.Type>
-  readonly usage: typeof UsageMetrics.Type
+  readonly document: SemanticDocument
+  readonly documentMetrics: DocumentMetrics
+  readonly facts: ReadonlyArray<ExtractedFact>
+  readonly usage: UsageMetrics
 }): PipelineSuccess => ({
   type: "success",
   fileName: input.fileName,
-  cleanedHtml: input.cleanedHtml,
+  document: input.document,
   documentMetrics: input.documentMetrics,
   facts: [...input.facts],
   usage: input.usage,

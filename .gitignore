@@ -1,4 +1,4 @@
 .env
+.secrets
 node_modules/
-opencode.json
 *.tsbuildinfo

@@ -8,6 +8,7 @@ import {
   makePipelineError,
   makePipelineSuccess,
 } from "./pipeline-schema.js"
+import { makeZeroUsageMetrics } from "../llm-usage.js"
 import {
   SemanticTreeProjector,
   semanticTreeProjectorLiveLayer,
@@ -42,11 +43,7 @@ export const filingPipelineLiveLayer = Layer.effect(
             flattenedRecordCount: document.flattened.length,
           },
           facts: [],
-          usage: {
-            inputTokens: 0,
-            outputTokens: 0,
-            totalCostUsd: 0,
-          },
+          usage: makeZeroUsageMetrics(),
         })
       }).pipe(
         Effect.catch((error: unknown) =>

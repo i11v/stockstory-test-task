@@ -7,6 +7,7 @@ import {
   type BlockClassificationResult,
   buildBlockClassifierContexts,
   buildBlockClassifierPrompt,
+  classifyBlocksWithFallback,
   classifyBlockContextWithFallback,
   evidenceClassifierLayer,
   EvidenceClassifier,
@@ -429,19 +430,17 @@ describe("EvidenceClassifier", () => {
     expect(maxInFlight).toBeLessThanOrEqual(3)
   })
 
-  test("respects the shared request limiter across parallel block calls", async () => {
+  test("classifies a full block list through the exported effect", async () => {
     let inFlight = 0
     let maxInFlight = 0
 
-    const manyContexts = buildBlockClassifierContexts(
-      Array.from({ length: 12 }, (_, index) =>
-        makeRecord({
-          recordId: `section-${index + 1}`,
-          kind: "section",
-          html: `<p>Block ${index + 1}</p>`,
-          text: `Block ${index + 1}`,
-        }),
-      ),
+    const manyRecords = Array.from({ length: 12 }, (_, index) =>
+      makeRecord({
+        recordId: `section-${index + 1}`,
+        kind: "section",
+        html: `<p>Block ${index + 1}</p>`,
+        text: `Block ${index + 1}`,
+      }),
     )
 
     const clientLayer = makeClientLayer((request) =>
@@ -474,9 +473,7 @@ describe("EvidenceClassifier", () => {
     )
 
     const results = await runClassifierEffect(
-      Effect.forEach(manyContexts, (context) => classifyBlockContextWithFallback(context), {
-        concurrency: manyContexts.length,
-      }),
+      classifyBlocksWithFallback(manyRecords),
       clientLayer,
       { maxConcurrency: 3 },
     )

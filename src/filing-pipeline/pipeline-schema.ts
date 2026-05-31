@@ -1,4 +1,5 @@
 import type { DocumentMetrics, SemanticDocument } from "./document-schema.js"
+import type { BlockClassificationRecord } from "./evidence-classifier.js"
 import type { ExtractedFact, UsageMetrics } from "./fact-schema.js"
 
 export type PipelineInput = {
@@ -11,6 +12,7 @@ export type PipelineSuccess = {
   readonly fileName: string
   readonly document: SemanticDocument
   readonly documentMetrics: DocumentMetrics
+  readonly blockClassifications: ReadonlyArray<BlockClassificationRecord>
   readonly facts: ReadonlyArray<ExtractedFact>
   readonly usage: UsageMetrics
 }
@@ -27,6 +29,7 @@ export const makePipelineSuccess = (input: {
   readonly fileName: string
   readonly document: SemanticDocument
   readonly documentMetrics: DocumentMetrics
+  readonly blockClassifications: ReadonlyArray<BlockClassificationRecord>
   readonly facts: ReadonlyArray<ExtractedFact>
   readonly usage: UsageMetrics
 }): PipelineSuccess => ({
@@ -34,6 +37,7 @@ export const makePipelineSuccess = (input: {
   fileName: input.fileName,
   document: input.document,
   documentMetrics: input.documentMetrics,
+  blockClassifications: [...input.blockClassifications],
   facts: [...input.facts],
   usage: input.usage,
 })

@@ -861,6 +861,16 @@ export const classifyBlockContextWithFallback = Effect.fn("classifyBlockContextW
   },
 )
 
+export const classifyBlocksWithFallback = Effect.fn("classifyBlocksWithFallback")(
+  function* (records: ReadonlyArray<FlattenedRecord>) {
+    const contexts = buildBlockClassifierContexts(records)
+
+    return yield* Effect.forEach(contexts, (context) => classifyBlockContextWithFallback(context), {
+      concurrency: contexts.length || 1,
+    })
+  },
+)
+
 export const evidenceClassifierLayer = (options: {
   readonly model: string
   readonly pricing?: LlmTokenPricing

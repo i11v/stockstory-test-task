@@ -7,6 +7,10 @@ import {
   evidenceClassifierLiveLayer,
 } from "./evidence-classifier.js"
 import {
+  EvidenceReconciler,
+  evidenceReconcilerLiveLayer,
+} from "./evidence-reconciler.js"
+import {
   type PipelineResult,
   type PipelineInput,
   formatUnknownError,
@@ -29,12 +33,13 @@ export class FilingPipeline extends Context.Service<
 export const filingPipelineLayer: Layer.Layer<
   FilingPipeline,
   never,
-  SemanticTreeProjector | EvidenceClassifier
+  SemanticTreeProjector | EvidenceClassifier | EvidenceReconciler
 > = Layer.effect(
   FilingPipeline,
   Effect.gen(function* () {
     const semanticTreeProjector = yield* SemanticTreeProjector
     const evidenceClassifier = yield* EvidenceClassifier
+    const evidenceReconciler = yield* EvidenceReconciler
 
     const run = Effect.fn("FilingPipeline.run")((input: PipelineInput) =>
       Effect.gen(function* () {
@@ -45,6 +50,7 @@ export const filingPipelineLayer: Layer.Layer<
         const blockClassifications = yield* classifyBlocksWithFallback(document.flattened).pipe(
           Effect.provideService(EvidenceClassifier, evidenceClassifier),
         )
+        const evidencePackets = yield* evidenceReconciler.reconcile(document, blockClassifications)
 
         return makePipelineSuccess({
           fileName: input.fileName,
@@ -56,6 +62,7 @@ export const filingPipelineLayer: Layer.Layer<
             flattenedRecordCount: document.flattened.length,
           },
           blockClassifications,
+          evidencePackets,
           facts: [],
           usage: sumUsageMetrics(blockClassifications.map((classification) => classification.usage)),
         })
@@ -78,6 +85,7 @@ export const filingPipelineLayer: Layer.Layer<
 export const filingPipelineLiveLayer = filingPipelineLayer.pipe(
   Layer.provideMerge(semanticTreeProjectorLiveLayer),
   Layer.provideMerge(evidenceClassifierLiveLayer),
+  Layer.provideMerge(evidenceReconcilerLiveLayer),
 )
 
 const countSemanticNodes = (node: { readonly children?: ReadonlyArray<unknown> }): number => {

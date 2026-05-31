@@ -8,3 +8,10 @@ export class SemanticTreeProjectionError extends Schema.TaggedErrorClass<Semanti
     cause: Schema.Defect,
   },
 ) {}
+
+export class EvidenceReconciliationError extends Schema.TaggedErrorClass<EvidenceReconciliationError>()(
+  "EvidenceReconciliationError",
+  {
+    message: Schema.String,
+  },
+) {}

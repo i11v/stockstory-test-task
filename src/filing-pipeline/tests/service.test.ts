@@ -7,6 +7,11 @@ import {
   evidenceClassifierLayer,
   type BlockClassificationResult,
 } from "../evidence-classifier.js"
+import {
+  EvidenceReconciler,
+  evidenceReconcilerLiveLayer,
+} from "../evidence-reconciler.js"
+import { EvidenceReconciliationError } from "../errors.js"
 import { semanticTreeProjectorLiveLayer } from "../semantic-tree.js"
 import { pipelineLlmRequestLimiterLayer } from "../../llm-request-limiter.js"
 
@@ -68,6 +73,7 @@ const runPipeline = (
   const pipelineLayer = filingPipelineLayer.pipe(
     Layer.provideMerge(semanticTreeProjectorLiveLayer),
     Layer.provideMerge(classifierLayer),
+    Layer.provideMerge(evidenceReconcilerLiveLayer),
   )
 
   return Effect.gen(function* () {
@@ -102,6 +108,8 @@ describe("FilingPipeline", () => {
 
     expect(result.document.flattened).toHaveLength(3)
     expect(result.blockClassifications).toHaveLength(result.document.flattened.length)
+    expect(result.evidencePackets).toHaveLength(2)
+    expect(result.evidencePackets.map((packet) => packet.primaryRecordId)).toEqual(["section-1", "table-16"])
     expect(result.blockClassifications.every((classification) => classification.usedFallback === false)).toBe(true)
     expect(result.facts).toEqual([])
     expect(result.usage).toEqual({
@@ -123,6 +131,8 @@ describe("FilingPipeline", () => {
     }
 
     expect(result.blockClassifications).toHaveLength(result.document.flattened.length)
+    expect(result.evidencePackets).toHaveLength(result.document.flattened.length)
+    expect(result.evidencePackets.every((packet) => packet.usedFallback === true)).toBe(true)
     expect(result.blockClassifications.every((classification) => classification.usedFallback === true)).toBe(true)
     expect(result.blockClassifications.every((classification) => classification.errorMessage?.includes("backend exploded"))).toBe(
       true,
@@ -133,5 +143,42 @@ describe("FilingPipeline", () => {
       totalCostUsd: 0,
     })
     expect(result.facts).toEqual([])
+  })
+
+  test("returns a pipeline error when reconciliation fails", async () => {
+    const clientLayer = makeClientLayer(() =>
+      Effect.succeed([
+        makeClientResponse(JSON.stringify(makeValidResult())),
+        {} as never,
+      ]),
+    )
+    const classifierLayer = evidenceClassifierLayer({ model: "test-model" }).pipe(
+      Layer.provideMerge(clientLayer),
+      Layer.provideMerge(pipelineLlmRequestLimiterLayer()),
+    )
+    const failingReconcilerLayer = Layer.succeed(EvidenceReconciler, {
+      reconcile: () =>
+        Effect.fail(
+          new EvidenceReconciliationError({
+            message: "forced reconciliation failure",
+          }),
+        ),
+    })
+    const pipelineLayer = filingPipelineLayer.pipe(
+      Layer.provideMerge(semanticTreeProjectorLiveLayer),
+      Layer.provideMerge(classifierLayer),
+      Layer.provideMerge(failingReconcilerLayer),
+    )
+
+    const result = await Effect.gen(function* () {
+      const filingPipeline = yield* FilingPipeline
+      return yield* filingPipeline.run({ fileName: "sample.html", html: sampleHtml })
+    }).pipe(Effect.provide(pipelineLayer), Effect.runPromise)
+
+    expect(result).toEqual({
+      type: "error",
+      fileName: "sample.html",
+      message: "forced reconciliation failure",
+    })
   })
 })

@@ -11,6 +11,7 @@ import {
   EvidenceReconciler,
   evidenceReconcilerLiveLayer,
 } from "../evidence-reconciler.js"
+import { evidenceExtractorLayer } from "../evidence-extractor.js"
 import { EvidenceReconciliationError } from "../errors.js"
 import { semanticTreeProjectorLiveLayer } from "../semantic-tree.js"
 import { pipelineLlmRequestLimiterLayer } from "../../llm-request-limiter.js"
@@ -59,33 +60,26 @@ const makeClientLayer = (
     client: {} as OpenAiClient.Service["client"],
     createResponse,
     createResponseStream: () => Effect.die(new Error("Streaming is not used in this test")),
-    createEmbedding: () => Effect.die(new Error("Embeddings are not used in this test")),
+  createEmbedding: () => Effect.die(new Error("Embeddings are not used in this test")),
   })
 
-const runPipeline = (
-  clientLayer: Layer.Layer<OpenAiClient.OpenAiClient>,
-  input = { fileName: "sample.html", html: sampleHtml },
-) => {
-  const classifierLayer = evidenceClassifierLayer({ model: "test-model" }).pipe(
-    Layer.provideMerge(clientLayer),
-    Layer.provideMerge(pipelineLlmRequestLimiterLayer()),
-  )
-  const pipelineLayer = filingPipelineLayer.pipe(
-    Layer.provideMerge(semanticTreeProjectorLiveLayer),
-    Layer.provideMerge(classifierLayer),
-    Layer.provideMerge(evidenceReconcilerLiveLayer),
-  )
+const makePipelineClientLayer = (options?: {
+  readonly failAll?: boolean
+}): Layer.Layer<OpenAiClient.OpenAiClient> =>
+  makeClientLayer((request) => {
+    if (options?.failAll === true) {
+      return Effect.fail(new Error("backend exploded") as never)
+    }
 
-  return Effect.gen(function* () {
-    const filingPipeline = yield* FilingPipeline
-    return yield* filingPipeline.run(input)
-  }).pipe(Effect.provide(pipelineLayer), Effect.runPromise)
-}
+    const systemPrompt = request.messages?.[0]?.content
+    const userPrompt = request.messages?.[1]?.content
 
-describe("FilingPipeline", () => {
-  test("classifies every flattened block and returns the routing output", async () => {
-    const clientLayer = makeClientLayer(() =>
-      Effect.succeed([
+    if (typeof systemPrompt !== "string" || typeof userPrompt !== "string") {
+      return Effect.fail(new Error("Unexpected request shape") as never)
+    }
+
+    if (systemPrompt.includes("You classify one filing block")) {
+      return Effect.succeed([
         makeClientResponse(
           JSON.stringify(makeValidResult()),
           {
@@ -95,8 +89,119 @@ describe("FilingPipeline", () => {
           },
         ),
         {} as never,
-      ]),
-    )
+      ])
+    }
+
+    if (systemPrompt.includes("You extract structured financial facts from one evidence packet")) {
+      if (userPrompt.includes('"packetId": "packet:section-1"')) {
+        return Effect.succeed([
+          makeClientResponse(
+            JSON.stringify({
+              facts: [
+                {
+                  factType: "revenue-growth",
+                  metricName: "Revenue growth",
+                  value: {
+                    kind: "percent",
+                    value: "20",
+                  },
+                  period: null,
+                  segmentName: null,
+                  accountingBasis: "unknown",
+                  temporalKind: "actual",
+                  evidenceBlockIds: ["section-1"],
+                  confidence: 0.9,
+                },
+              ],
+            }),
+            {
+              prompt_tokens: 7,
+              completion_tokens: 5,
+              total_tokens: 12,
+            },
+          ),
+          {} as never,
+        ])
+      }
+
+      if (userPrompt.includes('"packetId": "packet:table-16"')) {
+        return Effect.succeed([
+          makeClientResponse(
+            JSON.stringify({
+              facts: [
+                {
+                  factType: "revenue",
+                  metricName: "Revenue",
+                  value: {
+                    kind: "money",
+                    amount: "100",
+                    currency: "USD",
+                    scale: "millions",
+                  },
+                  period: null,
+                  segmentName: null,
+                  accountingBasis: "gaap",
+                  temporalKind: "actual",
+                  evidenceBlockIds: ["table-16"],
+                  confidence: 0.97,
+                },
+              ],
+            }),
+            {
+              prompt_tokens: 7,
+              completion_tokens: 5,
+              total_tokens: 12,
+            },
+          ),
+          {} as never,
+        ])
+      }
+
+      return Effect.succeed([
+        makeClientResponse(
+          JSON.stringify({ facts: [] }),
+          {
+            prompt_tokens: 7,
+            completion_tokens: 1,
+            total_tokens: 8,
+          },
+        ),
+        {} as never,
+      ])
+    }
+
+    return Effect.fail(new Error(`Unexpected request prompt: ${systemPrompt}`) as never)
+  })
+
+const runPipeline = (
+  clientLayer: Layer.Layer<OpenAiClient.OpenAiClient>,
+  input = { fileName: "sample.html", html: sampleHtml },
+) => {
+  const limiterLayer = pipelineLlmRequestLimiterLayer()
+  const classifierLayer = evidenceClassifierLayer({ model: "test-model" }).pipe(
+    Layer.provideMerge(clientLayer),
+    Layer.provideMerge(limiterLayer),
+  )
+  const extractorLayer = evidenceExtractorLayer({ model: "test-model" }).pipe(
+    Layer.provideMerge(clientLayer),
+    Layer.provideMerge(limiterLayer),
+  )
+  const pipelineLayer = filingPipelineLayer.pipe(
+    Layer.provideMerge(semanticTreeProjectorLiveLayer),
+    Layer.provideMerge(classifierLayer),
+    Layer.provideMerge(evidenceReconcilerLiveLayer),
+    Layer.provideMerge(extractorLayer),
+  )
+
+  return Effect.gen(function* () {
+    const filingPipeline = yield* FilingPipeline
+    return yield* filingPipeline.run(input)
+  }).pipe(Effect.provide(pipelineLayer), Effect.runPromise)
+}
+
+describe("FilingPipeline", () => {
+  test("classifies every flattened block and returns packet extractions and facts", async () => {
+    const clientLayer = makePipelineClientLayer()
 
     const result = await runPipeline(clientLayer)
 
@@ -109,18 +214,21 @@ describe("FilingPipeline", () => {
     expect(result.document.flattened).toHaveLength(3)
     expect(result.blockClassifications).toHaveLength(result.document.flattened.length)
     expect(result.evidencePackets).toHaveLength(2)
+    expect(result.packetExtractions).toHaveLength(result.evidencePackets.length)
     expect(result.evidencePackets.map((packet) => packet.primaryRecordId)).toEqual(["section-1", "table-16"])
     expect(result.blockClassifications.every((classification) => classification.usedFallback === false)).toBe(true)
-    expect(result.facts).toEqual([])
+    expect(result.packetExtractions.every((packetExtraction) => packetExtraction.usedFallback === false)).toBe(true)
+    expect(result.facts).toHaveLength(2)
+    expect(result.facts.map((fact) => fact.factType)).toEqual(["revenue-growth", "revenue"])
     expect(result.usage).toEqual({
-      inputTokens: 27,
-      outputTokens: 12,
+      inputTokens: 41,
+      outputTokens: 22,
       totalCostUsd: 0,
     })
   })
 
-  test("falls back per block when classifier calls fail without failing the filing", async () => {
-    const clientLayer = makeClientLayer(() => Effect.fail(new Error("backend exploded") as never))
+  test("falls back per packet without failing the filing when provider calls fail", async () => {
+    const clientLayer = makePipelineClientLayer({ failAll: true })
 
     const result = await runPipeline(clientLayer)
 
@@ -132,8 +240,10 @@ describe("FilingPipeline", () => {
 
     expect(result.blockClassifications).toHaveLength(result.document.flattened.length)
     expect(result.evidencePackets).toHaveLength(result.document.flattened.length)
+    expect(result.packetExtractions).toHaveLength(result.evidencePackets.length)
     expect(result.evidencePackets.every((packet) => packet.usedFallback === true)).toBe(true)
     expect(result.blockClassifications.every((classification) => classification.usedFallback === true)).toBe(true)
+    expect(result.packetExtractions.every((packetExtraction) => packetExtraction.usedFallback === true)).toBe(true)
     expect(result.blockClassifications.every((classification) => classification.errorMessage?.includes("backend exploded"))).toBe(
       true,
     )
@@ -142,19 +252,22 @@ describe("FilingPipeline", () => {
       outputTokens: 0,
       totalCostUsd: 0,
     })
+    expect(result.packetExtractions.every((packetExtraction) => packetExtraction.errorMessage?.includes("backend exploded"))).toBe(
+      true,
+    )
     expect(result.facts).toEqual([])
   })
 
   test("returns a pipeline error when reconciliation fails", async () => {
-    const clientLayer = makeClientLayer(() =>
-      Effect.succeed([
-        makeClientResponse(JSON.stringify(makeValidResult())),
-        {} as never,
-      ]),
-    )
+    const clientLayer = makePipelineClientLayer()
+    const limiterLayer = pipelineLlmRequestLimiterLayer()
     const classifierLayer = evidenceClassifierLayer({ model: "test-model" }).pipe(
       Layer.provideMerge(clientLayer),
-      Layer.provideMerge(pipelineLlmRequestLimiterLayer()),
+      Layer.provideMerge(limiterLayer),
+    )
+    const extractorLayer = evidenceExtractorLayer({ model: "test-model" }).pipe(
+      Layer.provideMerge(clientLayer),
+      Layer.provideMerge(limiterLayer),
     )
     const failingReconcilerLayer = Layer.succeed(EvidenceReconciler, {
       reconcile: () =>
@@ -168,6 +281,7 @@ describe("FilingPipeline", () => {
       Layer.provideMerge(semanticTreeProjectorLiveLayer),
       Layer.provideMerge(classifierLayer),
       Layer.provideMerge(failingReconcilerLayer),
+      Layer.provideMerge(extractorLayer),
     )
 
     const result = await Effect.gen(function* () {

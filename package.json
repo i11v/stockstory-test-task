@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "eval:classifier": "bun scripts/run-classifier-eval.ts",
+    "eval:extractor": "bun scripts/run-extractor-eval.ts",
     "prepare": "effect-language-service patch",
     "inspect:classifier": "bun scripts/inspect-classifier.ts",
     "inspect:segments": "bun scripts/inspect-segments.ts",

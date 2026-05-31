@@ -11,6 +11,10 @@ import {
   evidenceReconcilerLiveLayer,
 } from "./evidence-reconciler.js"
 import {
+  EvidenceExtractor,
+  evidenceExtractorLiveLayer,
+} from "./evidence-extractor.js"
+import {
   type PipelineResult,
   type PipelineInput,
   formatUnknownError,
@@ -33,13 +37,14 @@ export class FilingPipeline extends Context.Service<
 export const filingPipelineLayer: Layer.Layer<
   FilingPipeline,
   never,
-  SemanticTreeProjector | EvidenceClassifier | EvidenceReconciler
+  SemanticTreeProjector | EvidenceClassifier | EvidenceReconciler | EvidenceExtractor
 > = Layer.effect(
   FilingPipeline,
   Effect.gen(function* () {
     const semanticTreeProjector = yield* SemanticTreeProjector
     const evidenceClassifier = yield* EvidenceClassifier
     const evidenceReconciler = yield* EvidenceReconciler
+    const evidenceExtractor = yield* EvidenceExtractor
 
     const run = Effect.fn("FilingPipeline.run")((input: PipelineInput) =>
       Effect.gen(function* () {
@@ -51,6 +56,8 @@ export const filingPipelineLayer: Layer.Layer<
           Effect.provideService(EvidenceClassifier, evidenceClassifier),
         )
         const evidencePackets = yield* evidenceReconciler.reconcile(document, blockClassifications)
+        const packetExtractions = yield* evidenceExtractor.extractPackets(evidencePackets)
+        const facts = packetExtractions.flatMap((packetExtraction) => packetExtraction.facts)
 
         return makePipelineSuccess({
           fileName: input.fileName,
@@ -63,8 +70,12 @@ export const filingPipelineLayer: Layer.Layer<
           },
           blockClassifications,
           evidencePackets,
-          facts: [],
-          usage: sumUsageMetrics(blockClassifications.map((classification) => classification.usage)),
+          packetExtractions,
+          facts,
+          usage: sumUsageMetrics([
+            ...blockClassifications.map((classification) => classification.usage),
+            ...packetExtractions.map((packetExtraction) => packetExtraction.usage),
+          ]),
         })
       }).pipe(
         Effect.catch((error: unknown) =>
@@ -86,6 +97,7 @@ export const filingPipelineLiveLayer = filingPipelineLayer.pipe(
   Layer.provideMerge(semanticTreeProjectorLiveLayer),
   Layer.provideMerge(evidenceClassifierLiveLayer),
   Layer.provideMerge(evidenceReconcilerLiveLayer),
+  Layer.provideMerge(evidenceExtractorLiveLayer),
 )
 
 const countSemanticNodes = (node: { readonly children?: ReadonlyArray<unknown> }): number => {

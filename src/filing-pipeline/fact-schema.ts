@@ -2,6 +2,10 @@ import { Schema } from "effect"
 
 const NonNegativeNumber = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0))
 
+export const FactScale = Schema.Literals(["ones", "thousands", "millions", "billions"])
+
+export type FactScale = typeof FactScale.Type
+
 export const XPathSourceReference = Schema.Struct({
   type: Schema.Literal("xpath"),
   value: Schema.String,
@@ -24,9 +28,83 @@ export const SourceReference = Schema.Union([
 
 export type SourceReference = typeof SourceReference.Type
 
-export const ExtractedFact = Schema.Struct({
+export const FactValue = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("money"),
+    amount: Schema.String,
+    currency: Schema.NullOr(Schema.String),
+    scale: Schema.NullOr(FactScale),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("number"),
+    value: Schema.String,
+    unit: Schema.NullOr(Schema.String),
+    scale: Schema.NullOr(FactScale),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("percent"),
+    value: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("text"),
+    value: Schema.String,
+  }),
+])
+
+export type FactValue = typeof FactValue.Type
+
+export const FiscalPeriod = Schema.Literals(["Q1", "Q2", "Q3", "Q4", "FY"])
+
+export type FiscalPeriod = typeof FiscalPeriod.Type
+
+export const FactPeriod = Schema.Struct({
+  label: Schema.NullOr(Schema.String),
+  fiscalPeriod: Schema.NullOr(FiscalPeriod),
+  fiscalYear: Schema.NullOr(Schema.Number),
+})
+
+export type FactPeriod = typeof FactPeriod.Type
+
+export const AccountingBasis = Schema.Literals(["gaap", "non-gaap", "unknown"])
+
+export type AccountingBasis = typeof AccountingBasis.Type
+
+export const TemporalKind = Schema.Literals(["actual", "guidance"])
+
+export type TemporalKind = typeof TemporalKind.Type
+
+export const ExtractedFactCandidate = Schema.Struct({
   factType: Schema.String,
-  value: Schema.String,
+  metricName: Schema.String,
+  value: FactValue,
+  period: Schema.NullOr(FactPeriod),
+  segmentName: Schema.NullOr(Schema.String),
+  accountingBasis: AccountingBasis,
+  temporalKind: TemporalKind,
+  evidenceBlockIds: Schema.Array(Schema.String),
+  confidence: Schema.Number,
+})
+
+export type ExtractedFactCandidate = typeof ExtractedFactCandidate.Type
+
+export const PacketExtractionResponse = Schema.Struct({
+  facts: Schema.Array(ExtractedFactCandidate),
+})
+
+export type PacketExtractionResponse = typeof PacketExtractionResponse.Type
+
+export const ExtractedFact = Schema.Struct({
+  factId: Schema.String,
+  packetId: Schema.String,
+  primaryRecordId: Schema.String,
+  factType: Schema.String,
+  metricName: Schema.String,
+  value: FactValue,
+  period: Schema.NullOr(FactPeriod),
+  segmentName: Schema.NullOr(Schema.String),
+  accountingBasis: AccountingBasis,
+  temporalKind: TemporalKind,
+  evidenceBlockIds: Schema.Array(Schema.String),
   confidence: Schema.Number,
   sources: Schema.Array(SourceReference),
 })
@@ -40,3 +118,13 @@ export const UsageMetrics = Schema.Struct({
 })
 
 export type UsageMetrics = typeof UsageMetrics.Type
+
+export const PacketExtractionRecord = Schema.Struct({
+  packetId: Schema.String,
+  facts: Schema.Array(ExtractedFact),
+  usage: UsageMetrics,
+  usedFallback: Schema.Boolean,
+  errorMessage: Schema.NullOr(Schema.String),
+})
+
+export type PacketExtractionRecord = typeof PacketExtractionRecord.Type

@@ -1,13 +1,31 @@
+import { mkdir } from "node:fs/promises"
 import { resolve } from "node:path"
 
-import { Console, Effect, Layer } from "effect"
+import { Console, Effect, Layer, Schema } from "effect"
 
 import { filingPipelineLiveLayer } from "./filing-pipeline/service.js"
 import { FilingRunner, filingRunnerLiveLayer } from "./filing-runner/service.js"
 import { pipelineLlmRequestLimiterLiveLayer } from "./llm-request-limiter.js"
 import { formatUsageMetrics, sumUsageMetrics } from "./llm-usage.js"
 
+class OutputDirectoryCreateError extends Schema.TaggedErrorClass<OutputDirectoryCreateError>()(
+  "OutputDirectoryCreateError",
+  {
+    directory: Schema.String,
+    cause: Schema.Defect,
+  },
+) {}
+
+class ConsolidatedArtifactWriteError extends Schema.TaggedErrorClass<ConsolidatedArtifactWriteError>()(
+  "ConsolidatedArtifactWriteError",
+  {
+    outputPath: Schema.String,
+    cause: Schema.Defect,
+  },
+) {}
+
 const dataDirectory = resolve(process.cwd(), "data")
+const outputDirectory = resolve(process.cwd(), "out")
 
 const appLayer = filingRunnerLiveLayer.pipe(
   Layer.provide(filingPipelineLiveLayer),
@@ -16,6 +34,10 @@ const appLayer = filingRunnerLiveLayer.pipe(
 
 const program = Effect.gen(function* () {
   const filingRunner = yield* FilingRunner
+  yield* Effect.tryPromise({
+    try: () => mkdir(outputDirectory, { recursive: true }),
+    catch: (cause) => new OutputDirectoryCreateError({ directory: outputDirectory, cause }),
+  })
   const results = yield* filingRunner.runDirectory(dataDirectory)
 
   const successfulResults = results.filter((result) => result.type === "success")
@@ -29,8 +51,14 @@ const program = Effect.gen(function* () {
 
   for (const result of results) {
     if (result.type === "success") {
+      const outputPath = resolve(outputDirectory, `${toOutputFileStem(result.consolidated.filingId)}.json`)
+
+      yield* Effect.tryPromise({
+        try: () => Bun.write(outputPath, `${JSON.stringify(result.consolidated, null, 2)}\n`),
+        catch: (cause) => new ConsolidatedArtifactWriteError({ outputPath, cause }),
+      })
       yield* Console.log(
-        `[success] ${result.fileName}: ${result.documentMetrics.semanticNodeCount} nodes, ${result.documentMetrics.sectionCount} sections, ${result.documentMetrics.tableCount} tables, ${result.facts.length} facts`,
+        `[success] ${result.fileName}: ${result.documentMetrics.semanticNodeCount} nodes, ${result.documentMetrics.sectionCount} sections, ${result.documentMetrics.tableCount} tables, ${result.facts.length} facts, wrote ${outputPath}`,
       )
       continue
     }
@@ -38,5 +66,8 @@ const program = Effect.gen(function* () {
     yield* Console.log(`[error] ${result.fileName}: ${result.message}`)
   }
 }).pipe(Effect.provide(appLayer))
+
+const toOutputFileStem = (filingId: string): string =>
+  filingId.replace(/[^A-Za-z0-9._-]+/g, "_")
 
 void Effect.runPromise(program)

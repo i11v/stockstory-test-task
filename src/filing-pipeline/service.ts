@@ -15,8 +15,13 @@ import {
   evidenceExtractorLiveLayer,
 } from "./evidence-extractor.js"
 import {
+  FilingConsolidator,
+  filingConsolidatorLiveLayer,
+} from "./filing-consolidator.js"
+import {
   type PipelineResult,
   type PipelineInput,
+  type PipelineSuccessBase,
   formatUnknownError,
   makePipelineError,
   makePipelineSuccess,
@@ -37,7 +42,7 @@ export class FilingPipeline extends Context.Service<
 export const filingPipelineLayer: Layer.Layer<
   FilingPipeline,
   never,
-  SemanticTreeProjector | EvidenceClassifier | EvidenceReconciler | EvidenceExtractor
+  SemanticTreeProjector | EvidenceClassifier | EvidenceReconciler | EvidenceExtractor | FilingConsolidator
 > = Layer.effect(
   FilingPipeline,
   Effect.gen(function* () {
@@ -45,6 +50,7 @@ export const filingPipelineLayer: Layer.Layer<
     const evidenceClassifier = yield* EvidenceClassifier
     const evidenceReconciler = yield* EvidenceReconciler
     const evidenceExtractor = yield* EvidenceExtractor
+    const filingConsolidator = yield* FilingConsolidator
 
     const run = Effect.fn("FilingPipeline.run")((input: PipelineInput) =>
       Effect.gen(function* () {
@@ -58,8 +64,12 @@ export const filingPipelineLayer: Layer.Layer<
         const evidencePackets = yield* evidenceReconciler.reconcile(document, blockClassifications)
         const packetExtractions = yield* evidenceExtractor.extractPackets(evidencePackets)
         const facts = packetExtractions.flatMap((packetExtraction) => packetExtraction.facts)
-
-        return makePipelineSuccess({
+        const usage = sumUsageMetrics([
+          ...blockClassifications.map((classification) => classification.usage),
+          ...packetExtractions.map((packetExtraction) => packetExtraction.usage),
+        ])
+        const draftResult: PipelineSuccessBase = {
+          type: "success",
           fileName: input.fileName,
           document,
           documentMetrics: {
@@ -72,10 +82,20 @@ export const filingPipelineLayer: Layer.Layer<
           evidencePackets,
           packetExtractions,
           facts,
-          usage: sumUsageMetrics([
-            ...blockClassifications.map((classification) => classification.usage),
-            ...packetExtractions.map((packetExtraction) => packetExtraction.usage),
-          ]),
+          usage,
+        }
+        const consolidated = yield* filingConsolidator.consolidate(draftResult)
+
+        return makePipelineSuccess({
+          fileName: input.fileName,
+          document,
+          documentMetrics: draftResult.documentMetrics,
+          blockClassifications,
+          evidencePackets,
+          packetExtractions,
+          facts,
+          usage,
+          consolidated,
         })
       }).pipe(
         Effect.catch((error: unknown) =>
@@ -98,6 +118,7 @@ export const filingPipelineLiveLayer = filingPipelineLayer.pipe(
   Layer.provideMerge(evidenceClassifierLiveLayer),
   Layer.provideMerge(evidenceReconcilerLiveLayer),
   Layer.provideMerge(evidenceExtractorLiveLayer),
+  Layer.provideMerge(filingConsolidatorLiveLayer),
 )
 
 const countSemanticNodes = (node: { readonly children?: ReadonlyArray<unknown> }): number => {

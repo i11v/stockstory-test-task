@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
 
 import { FilingPipeline, filingPipelineLayer } from "../service.js"
+import { filingConsolidatorLiveLayer } from "../filing-consolidator.js"
 import {
   evidenceClassifierLayer,
   type BlockClassificationResult,
@@ -191,6 +192,7 @@ const runPipeline = (
     Layer.provideMerge(classifierLayer),
     Layer.provideMerge(evidenceReconcilerLiveLayer),
     Layer.provideMerge(extractorLayer),
+    Layer.provideMerge(filingConsolidatorLiveLayer),
   )
 
   return Effect.gen(function* () {
@@ -220,6 +222,12 @@ describe("FilingPipeline", () => {
     expect(result.packetExtractions.every((packetExtraction) => packetExtraction.usedFallback === false)).toBe(true)
     expect(result.facts).toHaveLength(2)
     expect(result.facts.map((fact) => fact.factType)).toEqual(["revenue-growth", "revenue"])
+    expect(result.consolidated.filing.sourceFileName).toBe("sample.html")
+    expect(result.consolidated.filing.documentTitle).toBe(null)
+    expect(result.consolidated.filingId).toBe("sample")
+    expect(result.consolidated.facts).toHaveLength(2)
+    expect(result.consolidated.conflicts).toEqual([])
+    expect(result.consolidated.candidateFacts).toEqual(result.facts)
     expect(result.usage).toEqual({
       inputTokens: 41,
       outputTokens: 22,
@@ -256,6 +264,117 @@ describe("FilingPipeline", () => {
       true,
     )
     expect(result.facts).toEqual([])
+    expect(result.consolidated.facts).toEqual([])
+    expect(result.consolidated.conflicts).toEqual([])
+  })
+
+  test("preserves filing-level conflicts when packet candidates disagree", async () => {
+    const clientLayer = makeClientLayer((request) => {
+      const systemPrompt = request.messages?.[0]?.content
+      const userPrompt = request.messages?.[1]?.content
+
+      if (typeof systemPrompt !== "string" || typeof userPrompt !== "string") {
+        return Effect.fail(new Error("Unexpected request shape") as never)
+      }
+
+      if (systemPrompt.includes("You classify one filing block")) {
+        return Effect.succeed([
+          makeClientResponse(JSON.stringify(makeValidResult())),
+          {} as never,
+        ])
+      }
+
+      if (systemPrompt.includes("You extract structured financial facts from one evidence packet")) {
+        if (userPrompt.includes('"packetId": "packet:section-1"')) {
+          return Effect.succeed([
+            makeClientResponse(
+              JSON.stringify({
+                facts: [
+                  {
+                    factType: "revenue",
+                    metricName: "Revenue",
+                    value: {
+                      kind: "money",
+                      amount: "90",
+                      currency: "USD",
+                      scale: "millions",
+                    },
+                    period: {
+                      label: "Q4 2025",
+                      fiscalPeriod: "Q4",
+                      fiscalYear: 2025,
+                    },
+                    segmentName: null,
+                    accountingBasis: "gaap",
+                    temporalKind: "actual",
+                    evidenceBlockIds: ["section-1"],
+                    confidence: 0.9,
+                  },
+                ],
+              }),
+            ),
+            {} as never,
+          ])
+        }
+
+        if (userPrompt.includes('"packetId": "packet:table-16"')) {
+          return Effect.succeed([
+            makeClientResponse(
+              JSON.stringify({
+                facts: [
+                  {
+                    factType: "revenue",
+                    metricName: "Revenue",
+                    value: {
+                      kind: "money",
+                      amount: "100",
+                      currency: "USD",
+                      scale: "millions",
+                    },
+                    period: {
+                      label: "Q4 2025",
+                      fiscalPeriod: "Q4",
+                      fiscalYear: 2025,
+                    },
+                    segmentName: null,
+                    accountingBasis: "gaap",
+                    temporalKind: "actual",
+                    evidenceBlockIds: ["table-16"],
+                    confidence: 0.97,
+                  },
+                ],
+              }),
+            ),
+            {} as never,
+          ])
+        }
+
+        return Effect.succeed([
+          makeClientResponse(JSON.stringify({ facts: [] })),
+          {} as never,
+        ])
+      }
+
+      return Effect.fail(new Error(`Unexpected request prompt: ${systemPrompt}`) as never)
+    })
+
+    const result = await runPipeline(clientLayer, {
+      fileName: "WEAV_2025_Q4.html",
+      html: sampleHtml,
+    })
+
+    expect(result.type).toBe("success")
+
+    if (result.type !== "success") {
+      throw new Error("Expected a successful pipeline result")
+    }
+
+    expect(result.facts).toHaveLength(2)
+    expect(result.consolidated.filingId).toBe("WEAV:2025:Q4")
+    expect(result.consolidated.facts).toEqual([])
+    expect(result.consolidated.conflicts).toHaveLength(1)
+    expect(result.consolidated.conflicts[0]?.candidates).toHaveLength(2)
+    expect(result.consolidated.candidateFacts).toEqual(result.facts)
   })
 
   test("returns a pipeline error when reconciliation fails", async () => {
@@ -282,6 +401,7 @@ describe("FilingPipeline", () => {
       Layer.provideMerge(classifierLayer),
       Layer.provideMerge(failingReconcilerLayer),
       Layer.provideMerge(extractorLayer),
+      Layer.provideMerge(filingConsolidatorLiveLayer),
     )
 
     const result = await Effect.gen(function* () {

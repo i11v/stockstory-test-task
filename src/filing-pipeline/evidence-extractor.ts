@@ -717,42 +717,45 @@ const normalizeFactValue = (input: {
   readonly candidate: ExtractedFactCandidate
 }): Effect.Effect<ExtractedFactCandidate["value"], EvidenceExtractorContractError> => {
   switch (input.candidate.value.kind) {
-    case "money":
+    case "money": {
+      const moneyValue = input.candidate.value
+
       return normalizeRequiredString({
         packetId: input.packet.packetId,
         rawResponse: input.rawResponse,
         usageEvents: input.usageEvents,
         fieldName: "money amount",
-        value: input.candidate.value.amount,
+        value: moneyValue.amount,
       }).pipe(
         Effect.map((amount) => ({
           kind: "money" as const,
           amount,
-          currency: canonicalizeOptionalString(input.candidate.value.currency),
-          scale:
-            input.candidate.value.scale !== null && packetMentionsScale(input.packet, input.candidate.value.scale)
-              ? input.candidate.value.scale
-              : null,
+          currency: canonicalizeOptionalString(moneyValue.currency),
+          scale: moneyValue.scale !== null && packetMentionsScale(input.packet, moneyValue.scale) ? moneyValue.scale : null,
         })),
       )
-    case "number":
+    }
+    case "number": {
+      const numberValue = input.candidate.value
+
       return normalizeRequiredString({
         packetId: input.packet.packetId,
         rawResponse: input.rawResponse,
         usageEvents: input.usageEvents,
         fieldName: "number value",
-        value: input.candidate.value.value,
+        value: numberValue.value,
       }).pipe(
         Effect.map((value) => ({
           kind: "number" as const,
           value,
-          unit: canonicalizeOptionalString(input.candidate.value.unit),
+          unit: canonicalizeOptionalString(numberValue.unit),
           scale:
-            input.candidate.value.scale !== null && packetMentionsScale(input.packet, input.candidate.value.scale)
-              ? input.candidate.value.scale
+            numberValue.scale !== null && packetMentionsScale(input.packet, numberValue.scale)
+              ? numberValue.scale
               : null,
         })),
       )
+    }
     case "percent":
       return normalizeRequiredString({
         packetId: input.packet.packetId,
@@ -870,7 +873,7 @@ const normalizeCandidate = (input: {
     })
 
     if (!Number.isFinite(input.candidate.confidence) || input.candidate.confidence < 0 || input.candidate.confidence > 1) {
-      yield* makeContractError({
+      return yield* makeContractError({
         packetId: input.packet.packetId,
         rawResponse: input.rawResponse,
         usageEvents: input.usageEvents,
@@ -886,7 +889,7 @@ const normalizeCandidate = (input: {
     })
 
     if (period !== null && period.fiscalYear !== null && !Number.isInteger(period.fiscalYear)) {
-      yield* makeContractError({
+      return yield* makeContractError({
         packetId: input.packet.packetId,
         rawResponse: input.rawResponse,
         usageEvents: input.usageEvents,
@@ -1049,13 +1052,12 @@ const filterBoundedPacketFacts = (
   return facts.filter((fact) => headlineCashFlowMetricNames.has(normalizeComparableText(fact.metricName)))
 }
 
-export const materializePacketFacts = Effect.fn("materializePacketFacts")(
-  function* (input: {
+export const materializePacketFacts = Effect.fn("materializePacketFacts")(function* (input: {
     readonly packet: EvidencePacket
     readonly response: typeof PacketExtractionResponse.Type
     readonly rawResponse: string
     readonly usageEvents?: ReadonlyArray<LlmUsageEvent>
-  }): Effect.Effect<ReadonlyArray<ExtractedFact>, EvidenceExtractorContractError> {
+  }) {
     const usageEvents = input.usageEvents ?? []
     const facts: Array<ExtractedFact> = []
 
@@ -1089,8 +1091,7 @@ export const materializePacketFacts = Effect.fn("materializePacketFacts")(
     }
 
     return dedupeAndSortFacts(input.packet, filterBoundedPacketFacts(input.packet, facts))
-  },
-)
+  })
 
 const extractPacketResponseText = (input: {
   readonly packetId: string

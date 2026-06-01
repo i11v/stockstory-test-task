@@ -9,6 +9,7 @@
     "prepare": "effect-language-service patch",
     "inspect:classifier": "bun scripts/inspect-classifier.ts",
     "inspect:segments": "bun scripts/inspect-segments.ts",
+    "run:filing": "bun scripts/run-filing.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },

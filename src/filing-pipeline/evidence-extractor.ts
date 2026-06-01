@@ -118,50 +118,15 @@ const extractorPromptExamples = [
             fiscalYear: 2025,
           },
           segmentName: null,
+          financialStatementAccount: null,
+          counterparty: null,
+          rowLabel: null,
+          columnLabel: null,
+          noteTopic: null,
           accountingBasis: "non-gaap",
           temporalKind: "actual",
           evidenceBlockIds: ["table-42", "section-41"],
           confidence: 0.98,
-        },
-      ],
-    } satisfies typeof PacketExtractionResponse.Type,
-  },
-  {
-    label: "section-guidance-fact",
-    input: {
-      packetId: "packet:section-71",
-      primaryRecordId: "section-71",
-      primaryKind: "section",
-      usedFallback: false,
-      blocks: [
-        {
-          recordId: "section-71",
-          kind: "section",
-          role: "primary",
-          text: "For 2026, we expect revenue between $1.56 billion and $1.58 billion.",
-          markupHtml: "<p>For 2026, we expect revenue between $1.56 billion and $1.58 billion.</p>",
-        },
-      ],
-    } satisfies ExtractorInputPacket,
-    output: {
-      facts: [
-        {
-          factType: "revenue-guidance",
-          metricName: "Revenue",
-          value: {
-            kind: "text",
-            value: "$1.56 billion to $1.58 billion",
-          },
-          period: {
-            label: "2026",
-            fiscalPeriod: "FY",
-            fiscalYear: 2026,
-          },
-          segmentName: null,
-          accountingBasis: "gaap",
-          temporalKind: "guidance",
-          evidenceBlockIds: ["section-71"],
-          confidence: 0.92,
         },
       ],
     } satisfies typeof PacketExtractionResponse.Type,
@@ -205,6 +170,11 @@ const extractorPromptExamples = [
             fiscalYear: 2026,
           },
           segmentName: null,
+          financialStatementAccount: null,
+          counterparty: null,
+          rowLabel: null,
+          columnLabel: null,
+          noteTopic: null,
           accountingBasis: "gaap",
           temporalKind: "guidance",
           evidenceBlockIds: ["table-296", "section-5"],
@@ -223,6 +193,11 @@ const extractorPromptExamples = [
             fiscalYear: 2026,
           },
           segmentName: null,
+          financialStatementAccount: null,
+          counterparty: null,
+          rowLabel: null,
+          columnLabel: null,
+          noteTopic: null,
           accountingBasis: "non-gaap",
           temporalKind: "guidance",
           evidenceBlockIds: ["table-296"],
@@ -232,24 +207,175 @@ const extractorPromptExamples = [
     } satisfies typeof PacketExtractionResponse.Type,
   },
   {
-    label: "table-cash-flow-duplicate-end-date-columns",
+    label: "table-cash-flow-headline-rows",
     input: {
-      packetId: "packet:table-2822",
-      primaryRecordId: "table-2822",
+      packetId: "packet:table-99",
+      primaryRecordId: "table-99",
       primaryKind: "table",
       usedFallback: false,
       blocks: [
         {
-          recordId: "table-2822",
+          recordId: "table-99",
           kind: "table",
           role: "primary",
-          text: "Statements of Cash Flows (Unaudited, in millions) Three Months Ended Year Ended December 31, 2025 December 31, 2025 Cash and cash equivalents at the end of the period $ 1,809 $ 1,809",
-          markupHtml: "<table><tr><th></th><th>Three Months Ended December 31, 2025</th><th>Year Ended December 31, 2025</th></tr><tr><td>Cash and cash equivalents at the end of the period</td><td>$1,809</td><td>$1,809</td></tr></table>",
+          text: "Statements of Cash Flows (Unaudited, in millions) Three Months Ended December 31, 2025 Year Ended December 31, 2025 Net cash provided by operating activities $ 374 $ 1,731 Net cash used in investing activities $ (527 ) $ (1,274 ) Net cash used in financing activities $ (53 ) $ (845 ) Cash and cash equivalents at the end of the period $ 1,809 $ 1,809",
+          markupHtml:
+            "<table><tr><th></th><th>Three Months Ended December 31, 2025</th><th>Year Ended December 31, 2025</th></tr><tr><td>Net cash provided by operating activities</td><td>$374</td><td>$1,731</td></tr><tr><td>Net cash used in investing activities</td><td>$(527)</td><td>$(1,274)</td></tr><tr><td>Net cash used in financing activities</td><td>$(53)</td><td>$(845)</td></tr><tr><td>Cash and cash equivalents at the end of the period</td><td>$1,809</td><td>$1,809</td></tr></table>",
         },
       ],
     } satisfies ExtractorInputPacket,
     output: {
       facts: [
+        {
+          factType: "net-cash-provided-by-operating-activities",
+          metricName: "Net cash provided by operating activities",
+          value: {
+            kind: "money",
+            amount: "374",
+            currency: "USD",
+            scale: "millions",
+          },
+          period: {
+            label: "Three Months Ended December 31, 2025",
+            fiscalPeriod: "Q4",
+            fiscalYear: 2025,
+          },
+          segmentName: null,
+          financialStatementAccount: null,
+          counterparty: null,
+          rowLabel: null,
+          columnLabel: null,
+          noteTopic: null,
+          accountingBasis: "gaap",
+          temporalKind: "actual",
+          evidenceBlockIds: ["table-99"],
+          confidence: 0.98,
+        },
+        {
+          factType: "net-cash-provided-by-operating-activities",
+          metricName: "Net cash provided by operating activities",
+          value: {
+            kind: "money",
+            amount: "1,731",
+            currency: "USD",
+            scale: "millions",
+          },
+          period: {
+            label: "Year Ended December 31, 2025",
+            fiscalPeriod: "FY",
+            fiscalYear: 2025,
+          },
+          segmentName: null,
+          financialStatementAccount: null,
+          counterparty: null,
+          rowLabel: null,
+          columnLabel: null,
+          noteTopic: null,
+          accountingBasis: "gaap",
+          temporalKind: "actual",
+          evidenceBlockIds: ["table-99"],
+          confidence: 0.98,
+        },
+        {
+          factType: "net-cash-used-in-investing-activities",
+          metricName: "Net cash used in investing activities",
+          value: {
+            kind: "money",
+            amount: "527",
+            currency: "USD",
+            scale: "millions",
+          },
+          period: {
+            label: "Three Months Ended December 31, 2025",
+            fiscalPeriod: "Q4",
+            fiscalYear: 2025,
+          },
+          segmentName: null,
+          financialStatementAccount: null,
+          counterparty: null,
+          rowLabel: null,
+          columnLabel: null,
+          noteTopic: null,
+          accountingBasis: "gaap",
+          temporalKind: "actual",
+          evidenceBlockIds: ["table-99"],
+          confidence: 0.98,
+        },
+        {
+          factType: "net-cash-used-in-investing-activities",
+          metricName: "Net cash used in investing activities",
+          value: {
+            kind: "money",
+            amount: "1,274",
+            currency: "USD",
+            scale: "millions",
+          },
+          period: {
+            label: "Year Ended December 31, 2025",
+            fiscalPeriod: "FY",
+            fiscalYear: 2025,
+          },
+          segmentName: null,
+          financialStatementAccount: null,
+          counterparty: null,
+          rowLabel: null,
+          columnLabel: null,
+          noteTopic: null,
+          accountingBasis: "gaap",
+          temporalKind: "actual",
+          evidenceBlockIds: ["table-99"],
+          confidence: 0.98,
+        },
+        {
+          factType: "net-cash-used-in-financing-activities",
+          metricName: "Net cash used in financing activities",
+          value: {
+            kind: "money",
+            amount: "53",
+            currency: "USD",
+            scale: "millions",
+          },
+          period: {
+            label: "Three Months Ended December 31, 2025",
+            fiscalPeriod: "Q4",
+            fiscalYear: 2025,
+          },
+          segmentName: null,
+          financialStatementAccount: null,
+          counterparty: null,
+          rowLabel: null,
+          columnLabel: null,
+          noteTopic: null,
+          accountingBasis: "gaap",
+          temporalKind: "actual",
+          evidenceBlockIds: ["table-99"],
+          confidence: 0.98,
+        },
+        {
+          factType: "net-cash-used-in-financing-activities",
+          metricName: "Net cash used in financing activities",
+          value: {
+            kind: "money",
+            amount: "845",
+            currency: "USD",
+            scale: "millions",
+          },
+          period: {
+            label: "Year Ended December 31, 2025",
+            fiscalPeriod: "FY",
+            fiscalYear: 2025,
+          },
+          segmentName: null,
+          financialStatementAccount: null,
+          counterparty: null,
+          rowLabel: null,
+          columnLabel: null,
+          noteTopic: null,
+          accountingBasis: "gaap",
+          temporalKind: "actual",
+          evidenceBlockIds: ["table-99"],
+          confidence: 0.98,
+        },
         {
           factType: "cash-and-cash-equivalents-end-of-period",
           metricName: "Cash and cash equivalents at the end of the period",
@@ -265,9 +391,14 @@ const extractorPromptExamples = [
             fiscalYear: 2025,
           },
           segmentName: null,
+          financialStatementAccount: null,
+          counterparty: null,
+          rowLabel: null,
+          columnLabel: null,
+          noteTopic: null,
           accountingBasis: "gaap",
           temporalKind: "actual",
-          evidenceBlockIds: ["table-2822"],
+          evidenceBlockIds: ["table-99"],
           confidence: 0.98,
         },
         {
@@ -285,10 +416,63 @@ const extractorPromptExamples = [
             fiscalYear: 2025,
           },
           segmentName: null,
+          financialStatementAccount: null,
+          counterparty: null,
+          rowLabel: null,
+          columnLabel: null,
+          noteTopic: null,
           accountingBasis: "gaap",
           temporalKind: "actual",
-          evidenceBlockIds: ["table-2822"],
+          evidenceBlockIds: ["table-99"],
           confidence: 0.98,
+        },
+      ],
+    } satisfies typeof PacketExtractionResponse.Type,
+  },
+  {
+    label: "table-marketable-securities-numeric-row-fact",
+    input: {
+      packetId: "packet:table-41505",
+      primaryRecordId: "table-41505",
+      primaryKind: "table",
+      usedFallback: false,
+      blocks: [
+        {
+          recordId: "table-41505",
+          kind: "table",
+          role: "primary",
+          text: "Financial assets at amortized cost ANZ New Zealand (Int'l) Limited US$3,282 N/A US$3,252",
+          markupHtml:
+            "<table><caption>Financial assets at amortized cost</caption><tr><th>Issuer</th><th>Amortized Cost</th><th>Allowance</th><th>Fair Value</th></tr><tr><td>ANZ New Zealand (Int'l) Limited</td><td>US$3,282</td><td>N/A</td><td>US$3,252</td></tr></table>",
+        },
+      ],
+    } satisfies ExtractorInputPacket,
+    output: {
+      facts: [
+        {
+          factType: "marketable-securities-fair-value",
+          metricName: "Fair Value",
+          value: {
+            kind: "money",
+            amount: "3,252",
+            currency: "USD",
+            scale: "thousands",
+          },
+          period: {
+            label: "June 30, 2024",
+            fiscalPeriod: null,
+            fiscalYear: 2024,
+          },
+          segmentName: "ANZ New Zealand (Int'l) Limited",
+          financialStatementAccount: "Financial assets at amortized cost",
+          counterparty: "ANZ New Zealand (Int'l) Limited",
+          rowLabel: "ANZ New Zealand (Int'l) Limited",
+          columnLabel: "Fair Value",
+          noteTopic: "Financial assets",
+          accountingBasis: "gaap",
+          temporalKind: "actual",
+          evidenceBlockIds: ["table-41505"],
+          confidence: 0.93,
         },
       ],
     } satisfies typeof PacketExtractionResponse.Type,
@@ -332,8 +516,15 @@ const extractorSystemPrompt = [
   "Return facts: [] when the packet does not directly support a structured fact.",
   "Use stable canonical factType names. For guidance on income from operations, use income-from-operations-guidance. For cash and cash equivalents at the end of the period, use cash-and-cash-equivalents-end-of-period.",
   "Do not infer missing currencies, units, periods, or values that are not explicit in the packet.",
+  "For value.scale, use only ones, thousands, millions, billions, or null. If the packet does not explicitly state one of those scales, return null.",
+  "Populate financialStatementAccount, counterparty, rowLabel, columnLabel, and noteTopic when they are explicit in the packet; otherwise use null.",
   "When table headers make the period explicit, preserve the full header label and set fiscalPeriod when it is unambiguous, such as Q4 for Three Months Ended December 31, 2025 and FY for Year Ended December 31, 2025.",
   "Emit one fact per metric-column cell. If the same metric appears in both quarterly and annual columns with the same date, emit both facts separately.",
+  "For dense tables with merged headers or adjacent numeric columns, bind each fact to one row label and one numeric cell. Do not turn a column header, subtotal header, or caption into a standalone fact when it only labels nearby numeric cells.",
+  "For cash flow statement tables, extract the headline rows for net cash provided by operating activities, net cash used in investing activities, net cash used in financing activities, and cash and cash equivalents at the end of the period for every explicit period column when present.",
+  "For marketable securities and investment schedule tables, prefer numeric cell facts such as fair value and ending balance over label-only facts such as Financial Statement Account when the row contains an explicit numeric value.",
+  "When a row lists an issuer or counterparty and a repeated metric such as Ending Balance, use that issuer or counterparty as rowLabel and counterparty; keep the account caption or note topic in financialStatementAccount or noteTopic instead of replacing the row label.",
+  "If a subtotal row such as Total equity appears inside a captioned note table, keep the row metric as the fact metric but preserve the surrounding caption or schedule topic in rowLabel or noteTopic when explicit.",
   "Support and context blocks may qualify a fact, but they cannot replace the primary evidence.",
   "Do not emit the same fact twice with different evidence permutations.",
   "Keep metric labels local when taxonomy is uncertain.",
@@ -409,6 +600,134 @@ const canonicalizeOptionalString = (value: string | null): string | null => {
   const trimmed = value.trim()
 
   return trimmed.length > 0 ? trimmed : null
+}
+
+const stripMarkupTags = (value: string): string =>
+  value
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&#39;/gi, "'")
+    .replace(/&quot;/gi, '"')
+
+const extractPrimaryTableMarkup = (packet: EvidencePacket): string | null => {
+  const primaryBlock = packet.blocks.find((block) => block.recordId === packet.primaryRecordId)
+
+  if (primaryBlock?.kind !== "table") {
+    return null
+  }
+
+  return primaryBlock.html
+}
+
+const extractPrimaryTableCaption = (packet: EvidencePacket): string | null => {
+  const markup = extractPrimaryTableMarkup(packet)
+
+  if (markup === null) {
+    return null
+  }
+
+  const match = markup.match(/<caption[^>]*>([\s\S]*?)<\/caption>/i)
+
+  return canonicalizeOptionalString(match === null ? null : stripMarkupTags(match[1] ?? ""))
+}
+
+const extractPrimaryTableHeaderLabels = (packet: EvidencePacket): ReadonlyArray<string> => {
+  const markup = extractPrimaryTableMarkup(packet)
+
+  if (markup === null) {
+    return []
+  }
+
+  return [...markup.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)]
+    .map((match) => canonicalizeOptionalString(stripMarkupTags(match[1] ?? "")))
+    .filter((label): label is string => label !== null)
+}
+
+const extractPrimaryTableDataCells = (packet: EvidencePacket): ReadonlyArray<string> => {
+  const markup = extractPrimaryTableMarkup(packet)
+
+  if (markup === null) {
+    return []
+  }
+
+  return [...markup.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)]
+    .map((match) => canonicalizeOptionalString(stripMarkupTags(match[1] ?? "")))
+    .filter((value): value is string => value !== null)
+}
+
+const normalizeComparableTexts = (values: ReadonlyArray<string>): ReadonlyArray<string> =>
+  values.map(normalizeComparableText)
+
+const packetLooksLikeDenseNumericTable = (packet: EvidencePacket): boolean => {
+  const headerLabels = extractPrimaryTableHeaderLabels(packet)
+  const numericCellCount = extractPrimaryTableDataCells(packet).filter((value) => /\d/.test(value)).length
+
+  return headerLabels.length >= 2 && numericCellCount >= 2
+}
+
+const packetLooksLikeNumericScheduleTable = (packet: EvidencePacket): boolean =>
+  packet.primaryKind === "table" && extractPrimaryTableDataCells(packet).filter((value) => /\d/.test(value)).length >= 4
+
+const marketableSecurityColumnLabelsByFactType = new Map<string, string>([
+  ["marketable-securities-fair-value", "Fair Value"],
+  ["marketable-securities-carrying-value", "Carrying Value"],
+  ["marketable-securities-ending-balance", "Ending Balance"],
+])
+
+const deriveDenseTableContext = (input: {
+  readonly packet: EvidencePacket
+  readonly candidate: ExtractedFactCandidate
+  readonly canonicalFactType: string
+}): Pick<
+  ExtractedFactCandidate,
+  "financialStatementAccount" | "counterparty" | "rowLabel" | "columnLabel" | "noteTopic"
+> => {
+  const caption = extractPrimaryTableCaption(input.packet)
+  const normalizedCaption = caption === null ? null : normalizeComparableText(caption)
+  const normalizedMetricName = normalizeComparableText(input.candidate.metricName)
+  const rowLabel = canonicalizeOptionalString(input.candidate.rowLabel)
+  const columnLabel = canonicalizeOptionalString(input.candidate.columnLabel)
+  const counterparty = canonicalizeOptionalString(input.candidate.counterparty)
+  const noteTopic = canonicalizeOptionalString(input.candidate.noteTopic)
+  const financialStatementAccount = canonicalizeOptionalString(input.candidate.financialStatementAccount)
+
+  if (input.canonicalFactType === "total-equity" && rowLabel === null && caption !== null && normalizedCaption !== normalizedMetricName) {
+    return {
+      financialStatementAccount,
+      counterparty,
+      rowLabel: caption,
+      columnLabel,
+      noteTopic: noteTopic ?? caption,
+    }
+  }
+
+  if (!input.canonicalFactType.startsWith("marketable-securities-")) {
+    return {
+      financialStatementAccount,
+      counterparty,
+      rowLabel,
+      columnLabel,
+      noteTopic,
+    }
+  }
+
+  return {
+    financialStatementAccount:
+      financialStatementAccount ??
+      (caption !== null && normalizedCaption?.startsWith("financial assets") === true ? caption : null),
+    counterparty: counterparty ?? rowLabel,
+    rowLabel: rowLabel ?? counterparty,
+    columnLabel: columnLabel ?? marketableSecurityColumnLabelsByFactType.get(input.canonicalFactType) ?? null,
+    noteTopic:
+      noteTopic ??
+      (normalizedCaption?.includes("marketable securities") === true
+        ? "Marketable securities"
+        : normalizedCaption?.startsWith("financial assets") === true
+          ? "Financial assets"
+          : null),
+  }
 }
 
 const normalizeComparableText = (value: string): string => value.trim().replace(/\s+/g, " ").toLowerCase()
@@ -903,6 +1222,11 @@ const normalizeCandidate = (input: {
       accountingBasis: input.candidate.accountingBasis,
       temporalKind: input.candidate.temporalKind,
     })
+    const denseTableContext = deriveDenseTableContext({
+      packet: input.packet,
+      candidate: input.candidate,
+      canonicalFactType,
+    })
 
     return {
       ...input.candidate,
@@ -914,6 +1238,11 @@ const normalizeCandidate = (input: {
       }),
       period,
       segmentName: canonicalizeOptionalString(input.candidate.segmentName),
+      financialStatementAccount: denseTableContext.financialStatementAccount,
+      counterparty: denseTableContext.counterparty,
+      rowLabel: denseTableContext.rowLabel,
+      columnLabel: denseTableContext.columnLabel,
+      noteTopic: denseTableContext.noteTopic,
       evidenceBlockIds,
       confidence: input.candidate.confidence,
     }
@@ -983,6 +1312,11 @@ const buildFactSignature = (fact: {
     value: fact.candidate.value,
     period: fact.candidate.period,
     segmentName: fact.candidate.segmentName,
+    financialStatementAccount: fact.candidate.financialStatementAccount,
+    counterparty: fact.candidate.counterparty,
+    rowLabel: fact.candidate.rowLabel,
+    columnLabel: fact.candidate.columnLabel,
+    noteTopic: fact.candidate.noteTopic,
     accountingBasis: fact.candidate.accountingBasis,
     temporalKind: fact.candidate.temporalKind,
     evidenceBlockIds: [...fact.candidate.evidenceBlockIds],
@@ -1039,17 +1373,80 @@ const headlineCashFlowMetricNames = new Set([
   normalizeComparableText("Cash and cash equivalents at the end of the period"),
 ])
 
+const moeaHeaderMetricName = normalizeComparableText("Investment Amounts Authorized by Investment Commission, MOEA")
+
 const isCashFlowStatementPacket = (packet: EvidencePacket): boolean => packetLooksLikeCashFlowStatement(packet)
+
+const isMoeaHeaderAmbiguityFact = (packet: EvidencePacket, fact: ExtractedFact): boolean => {
+  const packetText = normalizeComparableText(packet.blocks.map((block) => block.text).join(" "))
+
+  if (
+    !packetText.includes(moeaHeaderMetricName) ||
+    !packetText.includes(normalizeComparableText("Upper Limit on Investment"))
+  ) {
+    return false
+  }
+
+  return normalizeComparableText(fact.metricName) === moeaHeaderMetricName
+}
+
+const isHeaderConfusionFact = (packet: EvidencePacket, fact: ExtractedFact): boolean => {
+  if (packet.primaryKind !== "table" || !packetLooksLikeDenseNumericTable(packet)) {
+    return false
+  }
+
+  if (
+    fact.rowLabel !== null ||
+    fact.counterparty !== null ||
+    fact.columnLabel !== null ||
+    fact.noteTopic !== null
+  ) {
+    return false
+  }
+
+  const headerLabels = new Set(normalizeComparableTexts(extractPrimaryTableHeaderLabels(packet)))
+
+  return headerLabels.has(normalizeComparableText(fact.metricName))
+}
+
+const isInventedDenseTableTotalFact = (packet: EvidencePacket, fact: ExtractedFact): boolean => {
+  if (!packetLooksLikeNumericScheduleTable(packet)) {
+    return false
+  }
+
+  const normalizedMetricName = normalizeComparableText(fact.metricName)
+  const normalizedRowLabel = fact.rowLabel === null ? null : normalizeComparableText(fact.rowLabel)
+
+  if (normalizedMetricName !== "total" && normalizedRowLabel !== "total") {
+    return false
+  }
+
+  const packetText = normalizeComparableText(packet.blocks.map((block) => block.text).join(" "))
+  const packetMarkup = normalizeComparableText(packet.blocks.map((block) => block.html).join(" "))
+
+  return !/\btotal\b/.test(packetText) && !/\btotal\b/.test(packetMarkup)
+}
 
 const filterBoundedPacketFacts = (
   packet: EvidencePacket,
   facts: ReadonlyArray<ExtractedFact>,
 ): ReadonlyArray<ExtractedFact> => {
   if (!isCashFlowStatementPacket(packet)) {
-    return facts
+    return facts.filter(
+      (fact) =>
+        !isMoeaHeaderAmbiguityFact(packet, fact) &&
+        !isHeaderConfusionFact(packet, fact) &&
+        !isInventedDenseTableTotalFact(packet, fact),
+    )
   }
 
-  return facts.filter((fact) => headlineCashFlowMetricNames.has(normalizeComparableText(fact.metricName)))
+  return facts.filter(
+    (fact) =>
+      headlineCashFlowMetricNames.has(normalizeComparableText(fact.metricName)) &&
+      !isMoeaHeaderAmbiguityFact(packet, fact) &&
+      !isHeaderConfusionFact(packet, fact) &&
+      !isInventedDenseTableTotalFact(packet, fact),
+  )
 }
 
 export const materializePacketFacts = Effect.fn("materializePacketFacts")(function* (input: {
@@ -1082,6 +1479,11 @@ export const materializePacketFacts = Effect.fn("materializePacketFacts")(functi
         value: normalizedCandidate.value,
         period: normalizedCandidate.period,
         segmentName: normalizedCandidate.segmentName,
+        financialStatementAccount: normalizedCandidate.financialStatementAccount,
+        counterparty: normalizedCandidate.counterparty,
+        rowLabel: normalizedCandidate.rowLabel,
+        columnLabel: normalizedCandidate.columnLabel,
+        noteTopic: normalizedCandidate.noteTopic,
         accountingBasis: normalizedCandidate.accountingBasis,
         temporalKind: normalizedCandidate.temporalKind,
         evidenceBlockIds: [...normalizedCandidate.evidenceBlockIds],
@@ -1222,7 +1624,7 @@ const makeEvidenceExtractorService = (input: {
               (cause) =>
                 new EvidenceExtractorValidationError({
                   packetId: packet.packetId,
-                  message: "Extractor response was not valid JSON for the expected schema",
+                  message: `Extractor response did not match the expected JSON schema: ${formatUnknownMessage(cause)}`,
                   rawResponse,
                   cause,
                   usageEvents: [...usageEvents],

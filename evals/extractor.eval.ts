@@ -40,12 +40,18 @@ type ExpectedFactSummary = {
   readonly periodLabel: string | null
   readonly fiscalPeriod: FactPeriod["fiscalPeriod"]
   readonly fiscalYear: number | null
+  readonly financialStatementAccount?: string | null
+  readonly counterparty?: string | null
+  readonly rowLabel?: string | null
+  readonly columnLabel?: string | null
+  readonly noteTopic?: string | null
 }
 
 type ExtractorEvalExpected = {
   readonly usedFallback: boolean
-  readonly exactFactCount: number
+  readonly exactFactCount: number | null
   readonly expectedFacts: ReadonlyArray<ExpectedFactSummary>
+  readonly forbiddenFacts?: ReadonlyArray<ExpectedFactSummary>
 }
 
 type ExtractorEvalFactSummary = ExpectedFactSummary & {
@@ -93,6 +99,7 @@ const extractorEvalCases: Array<{
       usedFallback: false,
       exactFactCount: 0,
       expectedFacts: [],
+      forbiddenFacts: [],
     },
   },
   {
@@ -142,6 +149,7 @@ const extractorEvalCases: Array<{
           fiscalYear: 2026,
         },
       ],
+      forbiddenFacts: [],
     },
   },
   {
@@ -173,6 +181,7 @@ const extractorEvalCases: Array<{
           fiscalYear: 2025,
         },
       ],
+      forbiddenFacts: [],
     },
   },
   {
@@ -213,9 +222,173 @@ const extractorEvalCases: Array<{
           fiscalYear: 2025,
         },
       ],
+      forbiddenFacts: [],
+    },
+  },
+  {
+    input: {
+      caseId: "tsm-amortized-cost-table-keeps-financial-statement-account-context",
+      fileName: "TSM_2024_Q2.html",
+      packetId: "packet:table-41505",
+    },
+    expected: {
+      usedFallback: false,
+      exactFactCount: null,
+      expectedFacts: [
+        {
+          factType: "marketable-securities-fair-value",
+          metricName: "Fair Value",
+          valueKind: "money",
+          valueText: "3,252|USD|thousands",
+          periodLabel: "June 30, 2024",
+          fiscalPeriod: null,
+          fiscalYear: 2024,
+          financialStatementAccount: "Financial assets at amortized cost",
+          counterparty: "ANZ New Zealand (Int'l) Limited",
+          rowLabel: "ANZ New Zealand (Int'l) Limited",
+          columnLabel: "Fair Value",
+        },
+      ],
+      forbiddenFacts: [],
+    },
+  },
+  {
+    input: {
+      caseId: "tsm-note-schedule-table-keeps-row-level-counterparty-context",
+      fileName: "TSM_2024_Q2.html",
+      packetId: "packet:table-50675",
+    },
+    expected: {
+      usedFallback: false,
+      exactFactCount: null,
+      expectedFacts: [
+        {
+          factType: "marketable-securities-ending-balance",
+          metricName: "Ending Balance",
+          valueKind: "money",
+          valueText: "27,308|USD|thousands",
+          periodLabel: null,
+          fiscalPeriod: null,
+          fiscalYear: null,
+          counterparty: "Sumitomo Mitsui Trust Bank, Limited",
+          rowLabel: "Sumitomo Mitsui Trust Bank, Limited",
+          columnLabel: "Ending Balance (Note)",
+          noteTopic: "Marketable Securities",
+        },
+        {
+          factType: "marketable-securities-ending-balance",
+          metricName: "Ending Balance",
+          valueKind: "money",
+          valueText: "17,489|USD|thousands",
+          periodLabel: null,
+          fiscalPeriod: null,
+          fiscalYear: null,
+          counterparty: "General Motors Financial Company, Inc.",
+          rowLabel: "General Motors Financial Company, Inc.",
+          columnLabel: "Ending Balance (Note)",
+          noteTopic: "Marketable Securities",
+        },
+      ],
+      forbiddenFacts: [],
+    },
+  },
+  {
+    input: {
+      caseId: "tsm-moea-table-does-not-emit-known-header-confusion-values",
+      fileName: "TSM_2024_Q2.html",
+      packetId: "packet:table-55987",
+    },
+    expected: {
+      usedFallback: false,
+      exactFactCount: null,
+      expectedFacts: [],
+      forbiddenFacts: [
+        {
+          factType: "investment-amount",
+          metricName: "Investment Amounts Authorized by Investment Commission, MOEA",
+          valueKind: "money",
+          valueText: "1,596,000|USD|thousands",
+          periodLabel: "June 30, 2024",
+          fiscalPeriod: null,
+          fiscalYear: 2024,
+        },
+        {
+          factType: "investment-amount",
+          metricName: "Investment Amounts Authorized by Investment Commission, MOEA",
+          valueKind: "money",
+          valueText: "49,461,079|USD|thousands",
+          periodLabel: "June 30, 2024",
+          fiscalPeriod: null,
+          fiscalYear: 2024,
+        },
+      ],
+    },
+  },
+  {
+    input: {
+      caseId: "tsm-balance-sheet-table-extracts-real-total-equity",
+      fileName: "TSM_2024_Q2.html",
+      packetId: "packet:table-1557",
+    },
+    expected: {
+      usedFallback: false,
+      exactFactCount: null,
+      expectedFacts: [
+        {
+          factType: "total-equity",
+          metricName: "Total equity",
+          valueKind: "money",
+          valueText: "3,820,148,205|TWD|thousands",
+          periodLabel: "June 30, 2024",
+          fiscalPeriod: null,
+          fiscalYear: 2024,
+        },
+      ],
+      forbiddenFacts: [],
+    },
+  },
+  {
+    input: {
+      caseId: "tsm-equity-schedule-table-does-not-emit-spurious-total-equity",
+      fileName: "TSM_2024_Q2.html",
+      packetId: "packet:table-13407",
+    },
+    expected: {
+      usedFallback: false,
+      exactFactCount: null,
+      expectedFacts: [],
+      forbiddenFacts: [
+        {
+          factType: "total-equity",
+          metricName: "Total equity",
+          valueKind: "money",
+          valueText: "70,940,676|USD|",
+          periodLabel: "June 30, 2024",
+          fiscalPeriod: null,
+          fiscalYear: 2024,
+        },
+      ],
     },
   },
 ]
+
+const matchesExpectedFact = (
+  actualFact: ExtractorEvalFactSummary,
+  expectedFact: ExpectedFactSummary,
+): boolean =>
+  actualFact.factType === expectedFact.factType &&
+  actualFact.metricName === expectedFact.metricName &&
+  actualFact.valueKind === expectedFact.valueKind &&
+  actualFact.valueText === expectedFact.valueText &&
+  actualFact.periodLabel === expectedFact.periodLabel &&
+  actualFact.fiscalPeriod === expectedFact.fiscalPeriod &&
+  actualFact.fiscalYear === expectedFact.fiscalYear &&
+  (expectedFact.financialStatementAccount === undefined ||
+    actualFact.financialStatementAccount === expectedFact.financialStatementAccount) &&
+  (expectedFact.counterparty === undefined || actualFact.counterparty === expectedFact.counterparty) &&
+  (expectedFact.rowLabel === undefined || actualFact.rowLabel === expectedFact.rowLabel) &&
+  (expectedFact.columnLabel === undefined || actualFact.columnLabel === expectedFact.columnLabel) &&
+  (expectedFact.noteTopic === undefined || actualFact.noteTopic === expectedFact.noteTopic)
 
 const formatComparableValue = (value: FactValue): string => {
   switch (value.kind) {
@@ -239,6 +412,11 @@ const toFactSummary = (fact: ExtractorEvalOutput["facts"][number] | any): Extrac
   periodLabel: fact.period?.label ?? null,
   fiscalPeriod: fact.period?.fiscalPeriod ?? null,
   fiscalYear: fact.period?.fiscalYear ?? null,
+  financialStatementAccount: fact.financialStatementAccount ?? null,
+  counterparty: fact.counterparty ?? null,
+  rowLabel: fact.rowLabel ?? null,
+  columnLabel: fact.columnLabel ?? null,
+  noteTopic: fact.noteTopic ?? null,
   evidenceBlockIds: [...fact.evidenceBlockIds],
   sourceCount: fact.sources.length,
 })
@@ -286,14 +464,27 @@ const fallbackExact = createScorer<ExtractorEvalInput, ExtractorEvalOutput, Extr
 const exactFactCount = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
   name: "Fact Count Exact",
   description: "Checks the extracted fact count exactly.",
-  scorer: ({ expected, output }) => ({
-    score: output.facts.length === expected!.exactFactCount ? 1 : 0,
-    metadata: {
-      expected: expected!.exactFactCount,
-      actual: output.facts.length,
-      factTypes: output.facts.map((fact) => fact.factType),
-    },
-  }),
+  scorer: ({ expected, output }) => {
+    if (expected!.exactFactCount === null) {
+      return {
+        score: 1,
+        metadata: {
+          skipped: true,
+          actual: output.facts.length,
+          factTypes: output.facts.map((fact) => fact.factType),
+        },
+      }
+    }
+
+    return {
+      score: output.facts.length === expected!.exactFactCount ? 1 : 0,
+      metadata: {
+        expected: expected!.exactFactCount,
+        actual: output.facts.length,
+        factTypes: output.facts.map((fact) => fact.factType),
+      },
+    }
+  },
 })
 
 const expectedFactsPresent = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
@@ -301,16 +492,7 @@ const expectedFactsPresent = createScorer<ExtractorEvalInput, ExtractorEvalOutpu
   description: "Checks whether the expected subset of extracted facts is present.",
   scorer: ({ expected, output }) => {
     const matchedFacts = expected!.expectedFacts.filter((expectedFact) =>
-      output.facts.some(
-        (actualFact) =>
-          actualFact.factType === expectedFact.factType &&
-          actualFact.metricName === expectedFact.metricName &&
-          actualFact.valueKind === expectedFact.valueKind &&
-          actualFact.valueText === expectedFact.valueText &&
-          actualFact.periodLabel === expectedFact.periodLabel &&
-          actualFact.fiscalPeriod === expectedFact.fiscalPeriod &&
-          actualFact.fiscalYear === expectedFact.fiscalYear,
-      ),
+      output.facts.some((actualFact) => matchesExpectedFact(actualFact, expectedFact)),
     )
 
     return {
@@ -321,6 +503,29 @@ const expectedFactsPresent = createScorer<ExtractorEvalInput, ExtractorEvalOutpu
       metadata: {
         expectedFacts: expected!.expectedFacts,
         matchedFacts,
+        actualFacts: output.facts,
+      },
+    }
+  },
+})
+
+const forbiddenFactsAbsent = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
+  name: "Forbidden Facts Absent",
+  description: "Checks whether known-bad extracted facts are absent.",
+  scorer: ({ expected, output }) => {
+    const forbiddenFacts = expected!.forbiddenFacts ?? []
+    const matchedForbiddenFacts = forbiddenFacts.filter((forbiddenFact) =>
+      output.facts.some((actualFact) => matchesExpectedFact(actualFact, forbiddenFact)),
+    )
+
+    return {
+      score:
+        forbiddenFacts.length === 0
+          ? 1
+          : (forbiddenFacts.length - matchedForbiddenFacts.length) / forbiddenFacts.length,
+      metadata: {
+        forbiddenFacts,
+        matchedForbiddenFacts,
         actualFacts: output.facts,
       },
     }
@@ -392,5 +597,5 @@ evalite("EvidenceExtractor real packet eval", {
       } satisfies ExtractorEvalOutput
     }).pipe(Effect.provide(packetLoaderLayer), Effect.runPromise)
   },
-  scorers: [fallbackExact, exactFactCount, expectedFactsPresent, extractorContract],
+  scorers: [fallbackExact, exactFactCount, expectedFactsPresent, forbiddenFactsAbsent, extractorContract],
 })

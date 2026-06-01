@@ -108,6 +108,11 @@ const makePipelineClientLayer = (options?: {
                   },
                   period: null,
                   segmentName: null,
+                  financialStatementAccount: null,
+                  counterparty: null,
+                  rowLabel: null,
+                  columnLabel: null,
+                  noteTopic: null,
                   accountingBasis: "unknown",
                   temporalKind: "actual",
                   evidenceBlockIds: ["section-1"],
@@ -141,6 +146,11 @@ const makePipelineClientLayer = (options?: {
                   },
                   period: null,
                   segmentName: null,
+                  financialStatementAccount: null,
+                  counterparty: null,
+                  rowLabel: null,
+                  columnLabel: null,
+                  noteTopic: null,
                   accountingBasis: "gaap",
                   temporalKind: "actual",
                   evidenceBlockIds: ["table-16"],
@@ -221,13 +231,18 @@ describe("FilingPipeline", () => {
     expect(result.blockClassifications.every((classification) => classification.usedFallback === false)).toBe(true)
     expect(result.packetExtractions.every((packetExtraction) => packetExtraction.usedFallback === false)).toBe(true)
     expect(result.facts).toHaveLength(2)
+    expect(result.observations).toHaveLength(2)
     expect(result.facts.map((fact) => fact.factType)).toEqual(["revenue-growth", "revenue"])
+    expect(result.observations.map((observation) => observation.observationId)).toEqual(result.facts.map((fact) => fact.factId))
     expect(result.consolidated.filing.sourceFileName).toBe("sample.html")
     expect(result.consolidated.filing.documentTitle).toBe(null)
     expect(result.consolidated.filingId).toBe("sample")
     expect(result.consolidated.facts).toHaveLength(2)
     expect(result.consolidated.conflicts).toEqual([])
     expect(result.consolidated.candidateFacts).toEqual(result.facts)
+    expect(result.consolidated.candidateObservations).toEqual(result.observations)
+    expect(result.consolidated.facts.map((fact) => fact.semanticIdentity.conceptId)).toEqual(["revenue", "revenue"])
+    expect(result.consolidated.facts.map((fact) => fact.observation.concept.canonicalName)).toEqual(["revenue", "revenue"])
     expect(result.usage).toEqual({
       inputTokens: 41,
       outputTokens: 22,
@@ -264,6 +279,7 @@ describe("FilingPipeline", () => {
       true,
     )
     expect(result.facts).toEqual([])
+    expect(result.observations).toEqual([])
     expect(result.consolidated.facts).toEqual([])
     expect(result.consolidated.conflicts).toEqual([])
   })
@@ -305,6 +321,11 @@ describe("FilingPipeline", () => {
                       fiscalYear: 2025,
                     },
                     segmentName: null,
+                    financialStatementAccount: null,
+                    counterparty: null,
+                    rowLabel: null,
+                    columnLabel: null,
+                    noteTopic: null,
                     accountingBasis: "gaap",
                     temporalKind: "actual",
                     evidenceBlockIds: ["section-1"],
@@ -337,6 +358,11 @@ describe("FilingPipeline", () => {
                       fiscalYear: 2025,
                     },
                     segmentName: null,
+                    financialStatementAccount: null,
+                    counterparty: null,
+                    rowLabel: null,
+                    columnLabel: null,
+                    noteTopic: null,
                     accountingBasis: "gaap",
                     temporalKind: "actual",
                     evidenceBlockIds: ["table-16"],
@@ -370,11 +396,15 @@ describe("FilingPipeline", () => {
     }
 
     expect(result.facts).toHaveLength(2)
+    expect(result.observations).toHaveLength(2)
     expect(result.consolidated.filingId).toBe("WEAV:2025:Q4")
     expect(result.consolidated.facts).toEqual([])
     expect(result.consolidated.conflicts).toHaveLength(1)
+    expect(result.consolidated.conflicts[0]?.semanticIdentity.conceptId).toBe("revenue")
     expect(result.consolidated.conflicts[0]?.candidates).toHaveLength(2)
+    expect(result.consolidated.conflicts[0]?.candidateObservations).toHaveLength(2)
     expect(result.consolidated.candidateFacts).toEqual(result.facts)
+    expect(result.consolidated.candidateObservations).toEqual(result.observations)
   })
 
   test("returns a pipeline error when reconciliation fails", async () => {

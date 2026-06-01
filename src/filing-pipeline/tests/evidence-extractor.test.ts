@@ -13,6 +13,7 @@ import {
 } from "../evidence-extractor.js"
 import type { EvidencePacket, EvidencePacketBlock } from "../evidence-reconciler.js"
 import type { ExtractedFactCandidate } from "../fact-schema.js"
+import { loadSnippetFixture, makeSnippetCandidate, makeSnippetPacket } from "./fact-observation-snippet-fixtures.js"
 
 const makeClassificationResult = (overrides?: Partial<BlockClassificationResult>): BlockClassificationResult => ({
   usefulness: 2,
@@ -116,6 +117,68 @@ const cashFlowStatementPacket: EvidencePacket = {
   usedFallback: false,
 }
 
+const subtotalCaptionPacket: EvidencePacket = {
+  packetId: "packet:table-13407",
+  primaryRecordId: "table-13407",
+  primaryKind: "table",
+  blockIds: ["table-13407"],
+  blocks: [
+    makePacketBlock({
+      recordId: "table-13407",
+      kind: "table",
+      role: "primary",
+      text: "Employee restricted shares Total equity 70,940,676 69,876,381 69,895,542",
+      html: "<table><caption>Employee restricted shares</caption><tr><td>Total equity</td><td>70,940,676</td></tr></table>",
+      startIndex: 0,
+      endIndex: 100,
+      xpaths: ["/html/body/table[3]"],
+    }),
+  ],
+  usedFallback: false,
+}
+
+const inventedTotalDenseTablePacket: EvidencePacket = {
+  packetId: "packet:table-13408",
+  primaryRecordId: "table-13408",
+  primaryKind: "table",
+  blockIds: ["table-13408"],
+  blocks: [
+    makePacketBlock({
+      recordId: "table-13408",
+      kind: "table",
+      role: "primary",
+      text:
+        "June 30, 2024 December 31, 2023 Additional paid-in capital 24,812,813 24,406,854 Employee restricted shares 1,441,055 783,883 70,940,676 69,876,381",
+      html:
+        "<table><tr><th>June 30, 2024</th><th>December 31, 2023</th></tr><tr><td>Additional paid-in capital</td><td>24,812,813</td><td>24,406,854</td></tr><tr><td>Employee restricted shares</td><td>1,441,055</td><td>783,883</td></tr><tr><td></td><td>70,940,676</td><td>69,876,381</td></tr></table>",
+      startIndex: 0,
+      endIndex: 180,
+      xpaths: ["/html/body/table[4]"],
+    }),
+  ],
+  usedFallback: false,
+}
+
+const denseHeaderPacket: EvidencePacket = {
+  packetId: "packet:table-55987",
+  primaryRecordId: "table-55987",
+  primaryKind: "table",
+  blockIds: ["table-55987"],
+  blocks: [
+    makePacketBlock({
+      recordId: "table-55987",
+      kind: "table",
+      role: "primary",
+      text: "Accumulated Investment in Mainland China as of June 30, 2024 Investment Amounts Authorized by Investment Commission, MOEA Upper Limit on Investment 49,461,079 1,596,000",
+      html: "<table><caption>Accumulated Investment in Mainland China as of June 30, 2024</caption><tr><th>Investment Amounts Authorized by Investment Commission, MOEA</th><th>Upper Limit on Investment</th></tr><tr><td>49,461,079</td><td>1,596,000</td></tr></table>",
+      startIndex: 0,
+      endIndex: 180,
+      xpaths: ["/html/body/table[4]"],
+    }),
+  ],
+  usedFallback: false,
+}
+
 const makeCandidate = (overrides?: Partial<ExtractedFactCandidate>): ExtractedFactCandidate => ({
   factType: "adjusted-ebitda",
   metricName: "Adjusted EBITDA",
@@ -131,6 +194,11 @@ const makeCandidate = (overrides?: Partial<ExtractedFactCandidate>): ExtractedFa
     fiscalYear: 2025,
   },
   segmentName: null,
+  financialStatementAccount: null,
+  counterparty: null,
+  rowLabel: null,
+  columnLabel: null,
+  noteTopic: null,
   accountingBasis: "non-gaap",
   temporalKind: "actual",
   evidenceBlockIds: ["table-2", "section-1"],
@@ -189,8 +257,26 @@ describe("EvidenceExtractor", () => {
     expect(inputPacket.blocks.map((block) => block.recordId)).toEqual(["section-1", "table-2"])
     expect(inputPacket.blocks.map((block) => block.role)).toEqual(["support", "primary"])
     expect(prompt.systemPrompt).toContain("Every fact must include the packet primaryRecordId")
+    expect(prompt.systemPrompt).toContain("For cash flow statement tables, extract the headline rows")
+    expect(prompt.systemPrompt).toContain("For marketable securities and investment schedule tables, prefer numeric cell facts")
+    expect(prompt.systemPrompt).toContain("For dense tables with merged headers or adjacent numeric columns")
+    expect(prompt.systemPrompt).toContain("If a subtotal row such as Total equity appears inside a captioned note table")
+    expect(prompt.systemPrompt).toContain("For value.scale, use only ones, thousands, millions, billions, or null")
+    expect(prompt.systemPrompt).toContain("If the packet does not explicitly state one of those scales, return null")
     expect(prompt.userPrompt).toContain("Example: table-actual-fact")
+    expect(prompt.userPrompt).toContain("Example: table-cash-flow-headline-rows")
+    expect(prompt.userPrompt).toContain("Example: table-marketable-securities-numeric-row-fact")
     expect(prompt.userPrompt).toContain('"packetId": "packet:table-2"')
+  })
+
+  test("builds snippet prompts from source-backed HTML excerpts", async () => {
+    const fixture = await loadSnippetFixture("anz-cross-table-account-context")
+    const packet = makeSnippetPacket(fixture.packets[0]!)
+    const prompt = buildPacketExtractionPrompt(packet)
+
+    expect(prompt.userPrompt).toContain("Financial assets at amortized cost")
+    expect(prompt.userPrompt).toContain("ANZ New Zealand (Int'l) Limited")
+    expect(prompt.userPrompt).toContain('"packetId": "packet:table-41505"')
   })
 
   test("materializes packet facts with deterministic sources and stable ids", async () => {
@@ -323,6 +409,293 @@ describe("EvidenceExtractor", () => {
     })
   })
 
+  test("extracts snippet facts with financial statement account context", async () => {
+    const fixture = await loadSnippetFixture("anz-cross-table-account-context")
+    const packet = makeSnippetPacket(fixture.packets[0]!)
+    const packetFacts = fixture.facts
+      .filter((fact) => fact.packetId === packet.packetId)
+      .map((fact) => makeSnippetCandidate(fact))
+    const clientLayer = makeClientLayer(() =>
+      Effect.succeed([
+        makeClientResponse(JSON.stringify({ facts: packetFacts })),
+        {} as never,
+      ]),
+    )
+
+    const result = await runExtractorEffect(
+      Effect.gen(function* () {
+        const extractor = yield* EvidenceExtractor
+        return yield* extractor.extractPacket(packet)
+      }),
+      clientLayer,
+    )
+
+    expect(result.usedFallback).toBe(false)
+    expect(result.facts).toHaveLength(1)
+    expect(result.facts[0]?.financialStatementAccount).toBe("Financial assets at amortized cost")
+    expect(result.facts[0]?.counterparty).toBe("ANZ New Zealand (Int'l) Limited")
+    expect(result.facts[0]?.rowLabel).toBe("ANZ New Zealand (Int'l) Limited")
+    expect(result.facts[0]?.columnLabel).toBe("Fair Value")
+  })
+
+  test("extracts snippet facts with row-level counterparty identity", async () => {
+    const fixture = await loadSnippetFixture("tsmc-note-schedule-row-identity")
+    const packet = makeSnippetPacket(fixture.packets[0]!)
+    const packetFacts = fixture.facts
+      .filter((fact) => fact.packetId === packet.packetId)
+      .map((fact) => makeSnippetCandidate(fact))
+    const clientLayer = makeClientLayer(() =>
+      Effect.succeed([
+        makeClientResponse(JSON.stringify({ facts: packetFacts })),
+        {} as never,
+      ]),
+    )
+
+    const result = await runExtractorEffect(
+      Effect.gen(function* () {
+        const extractor = yield* EvidenceExtractor
+        return yield* extractor.extractPacket(packet)
+      }),
+      clientLayer,
+    )
+
+    expect(result.usedFallback).toBe(false)
+    expect(result.facts).toHaveLength(3)
+    expect(result.facts.map((fact) => fact.counterparty).sort()).toEqual([
+      "Daimler Trucks Finance North America LLC",
+      "General Motors Financial Company, Inc.",
+      "Sumitomo Mitsui Trust Bank, Limited",
+    ])
+    expect(result.facts.every((fact) => fact.segmentName === "TSMC Global")).toBe(true)
+    expect(result.facts.every((fact) => fact.columnLabel === "Ending Balance")).toBe(true)
+  })
+
+  test("drops MOEA header-confusion facts from ambiguous investment schedule tables", async () => {
+    const fixture = await loadSnippetFixture("tsm-moea-header-ambiguity")
+    const packet = makeSnippetPacket(fixture.packets[0]!)
+
+    const facts = await Effect.runPromise(
+      materializePacketFacts({
+        packet,
+        response: {
+          facts: [
+            {
+              factType: "investment-amount",
+              metricName: "Investment Amounts Authorized by Investment Commission, MOEA",
+              value: {
+                kind: "money",
+                amount: "1,596,000",
+                currency: "USD",
+                scale: "thousands",
+              },
+              period: {
+                label: "June 30, 2024",
+                fiscalPeriod: null,
+                fiscalYear: 2024,
+              },
+              segmentName: null,
+              financialStatementAccount: null,
+              counterparty: null,
+              rowLabel: null,
+              columnLabel: null,
+              noteTopic: null,
+              accountingBasis: "gaap",
+              temporalKind: "actual",
+              evidenceBlockIds: [packet.primaryRecordId],
+              confidence: 0.82,
+            },
+            {
+              factType: "investment-amount",
+              metricName: "Investment Amounts Authorized by Investment Commission, MOEA",
+              value: {
+                kind: "money",
+                amount: "49,461,079",
+                currency: "USD",
+                scale: "thousands",
+              },
+              period: {
+                label: "June 30, 2024",
+                fiscalPeriod: null,
+                fiscalYear: 2024,
+              },
+              segmentName: null,
+              financialStatementAccount: null,
+              counterparty: null,
+              rowLabel: null,
+              columnLabel: null,
+              noteTopic: null,
+              accountingBasis: "gaap",
+              temporalKind: "actual",
+              evidenceBlockIds: [packet.primaryRecordId],
+              confidence: 0.82,
+            },
+          ],
+        },
+        rawResponse: JSON.stringify({ facts: [] }),
+      }),
+    )
+
+    expect(facts).toEqual([])
+  })
+
+  test("infers caption context for subtotal rows inside note tables", async () => {
+    const [fact] = await Effect.runPromise(
+      materializePacketFacts({
+        packet: subtotalCaptionPacket,
+        response: {
+          facts: [
+            makeCandidate({
+              factType: "total-equity",
+              metricName: "Total equity",
+              value: {
+                kind: "money",
+                amount: "70,940,676",
+                currency: "USD",
+                scale: null,
+              },
+              period: {
+                label: "June 30, 2024",
+                fiscalPeriod: null,
+                fiscalYear: 2024,
+              },
+              rowLabel: null,
+              noteTopic: null,
+              evidenceBlockIds: ["table-13407"],
+              confidence: 0.81,
+            }),
+          ],
+        },
+        rawResponse: JSON.stringify({ facts: [] }),
+      }),
+    )
+
+    expect(fact?.rowLabel).toBe("Employee restricted shares")
+    expect(fact?.noteTopic).toBe("Employee restricted shares")
+  })
+
+  test("fills dense-table security context from row and caption when the candidate omits it", async () => {
+    const fixture = await loadSnippetFixture("anz-cross-table-account-context")
+    const packet = makeSnippetPacket(fixture.packets[0]!)
+
+    const [fact] = await Effect.runPromise(
+      materializePacketFacts({
+        packet,
+        response: {
+          facts: [
+            {
+              factType: "marketable-securities-fair-value",
+              metricName: "Fair Value",
+              value: {
+                kind: "money",
+                amount: "3,252",
+                currency: "USD",
+                scale: "thousands",
+              },
+              period: {
+                label: "June 30, 2024",
+                fiscalPeriod: null,
+                fiscalYear: 2024,
+              },
+              segmentName: null,
+              financialStatementAccount: null,
+              counterparty: null,
+              rowLabel: "ANZ New Zealand (Int'l) Limited",
+              columnLabel: null,
+              noteTopic: null,
+              accountingBasis: "gaap",
+              temporalKind: "actual",
+              evidenceBlockIds: [packet.primaryRecordId],
+              confidence: 0.93,
+            },
+          ],
+        },
+        rawResponse: JSON.stringify({ facts: [] }),
+      }),
+    )
+
+    expect(fact).toMatchObject({
+      financialStatementAccount: "Financial assets at amortized cost",
+      counterparty: "ANZ New Zealand (Int'l) Limited",
+      rowLabel: "ANZ New Zealand (Int'l) Limited",
+      columnLabel: "Fair Value",
+      noteTopic: "Financial assets",
+    })
+  })
+
+  test("drops header-derived facts from dense numeric tables even without the MOEA special case", async () => {
+    const facts = await Effect.runPromise(
+      materializePacketFacts({
+        packet: denseHeaderPacket,
+        response: {
+          facts: [
+            {
+              factType: "investment-amount",
+              metricName: "Upper Limit on Investment",
+              value: {
+                kind: "money",
+                amount: "1,596,000",
+                currency: "USD",
+                scale: null,
+              },
+              period: {
+                label: "June 30, 2024",
+                fiscalPeriod: null,
+                fiscalYear: 2024,
+              },
+              segmentName: null,
+              financialStatementAccount: null,
+              counterparty: null,
+              rowLabel: null,
+              columnLabel: null,
+              noteTopic: null,
+              accountingBasis: "gaap",
+              temporalKind: "actual",
+              evidenceBlockIds: [denseHeaderPacket.primaryRecordId],
+              confidence: 0.82,
+            },
+          ],
+        },
+        rawResponse: JSON.stringify({ facts: [] }),
+      }),
+    )
+
+    expect(facts).toEqual([])
+  })
+
+  test("drops invented bare total facts from dense tables when the packet never labels them as total", async () => {
+    const facts = await Effect.runPromise(
+      materializePacketFacts({
+        packet: inventedTotalDenseTablePacket,
+        response: {
+          facts: [
+            makeCandidate({
+              factType: "additional-paid-in-capital",
+              metricName: "Total",
+              value: {
+                kind: "money",
+                amount: "70,940,676",
+                currency: "USD",
+                scale: null,
+              },
+              period: {
+                label: "June 30, 2024",
+                fiscalPeriod: null,
+                fiscalYear: 2024,
+              },
+              financialStatementAccount: "Additional paid-in capital",
+              rowLabel: "Total",
+              evidenceBlockIds: ["table-13408"],
+              confidence: 0.84,
+            }),
+          ],
+        },
+        rawResponse: JSON.stringify({ facts: [] }),
+      }),
+    )
+
+    expect(facts).toEqual([])
+  })
+
   test("canonicalizes known fact type aliases during post-processing", async () => {
     const facts = await Effect.runPromise(
       materializePacketFacts({
@@ -354,9 +727,9 @@ describe("EvidenceExtractor", () => {
       }),
     )
 
-    expect(facts.map((fact) => fact.factType)).toEqual([
-      "income-from-operations-guidance",
+    expect(facts.map((fact) => fact.factType).sort()).toEqual([
       "cash-and-cash-equivalents-end-of-period",
+      "income-from-operations-guidance",
     ])
   })
 
@@ -550,17 +923,57 @@ describe("EvidenceExtractor", () => {
       clientLayer,
     )
 
-    expect(result).toEqual({
-      packetId: "packet:table-2",
-      facts: [],
-      usage: {
-        inputTokens: 8,
-        outputTokens: 4,
-        totalCostUsd: 0,
-      },
-      usedFallback: true,
-      errorMessage: "Extractor response was not valid JSON for the expected schema",
+    expect(result.packetId).toBe("packet:table-2")
+    expect(result.facts).toEqual([])
+    expect(result.usedFallback).toBe(true)
+    expect(result.errorMessage).toContain("Extractor response did not match the expected JSON schema")
+    expect(result.errorMessage).toContain("JSON")
+    expect(result.usage).toEqual({
+      inputTokens: 8,
+      outputTokens: 4,
+      totalCostUsd: 0,
     })
+  })
+
+  test("falls back locally with the schema cause when the provider returns an unsupported scale", async () => {
+    const clientLayer = makeClientLayer(() =>
+      Effect.succeed([
+        makeClientResponse(
+          JSON.stringify({
+            facts: [
+              makeCandidate({
+                value: {
+                  kind: "money",
+                  amount: "92.3",
+                  currency: "USD",
+                  scale: "units",
+                },
+              }),
+            ],
+          }),
+          {
+            prompt_tokens: 4,
+            completion_tokens: 2,
+            total_tokens: 6,
+          },
+        ),
+        {} as never,
+      ]),
+    )
+
+    const result = await runExtractorEffect(
+      Effect.gen(function* () {
+        const extractor = yield* EvidenceExtractor
+        return yield* extractor.extractPacket(samplePacket)
+      }),
+      clientLayer,
+    )
+
+    expect(result.packetId).toBe("packet:table-2")
+    expect(result.facts).toEqual([])
+    expect(result.usedFallback).toBe(true)
+    expect(result.errorMessage).toContain("Extractor response did not match the expected JSON schema")
+    expect(result.errorMessage).toContain('Expected "ones" | "thousands" | "millions" | "billions", got "units"')
   })
 
   test("falls back locally when the provider cites unknown packet block ids", async () => {

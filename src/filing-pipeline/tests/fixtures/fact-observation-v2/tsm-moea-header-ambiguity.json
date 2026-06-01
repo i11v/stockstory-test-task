@@ -1,0 +1,18 @@
+{
+  "fixtureId": "tsm-moea-header-ambiguity",
+  "description": "Ambiguous MOEA investment authorization headers should not materialize as facts.",
+  "fileName": "TSM_2024_Q2.html",
+  "packets": [
+    {
+      "packetId": "packet:table-55987",
+      "primaryRecordId": "table-55987",
+      "primaryKind": "table",
+      "startOffset": 6036102,
+      "endOffset": 6069980,
+      "xpath": "/html[1]/body[1]/document[1]/type[1]/sequence[1]/filename[1]/description[1]/text[1]/div[1447]/table[1]",
+      "textSnippet": "Accumulated Investment in Mainland China as of June 30, 2024 US$ in Thousands Investment Amounts Authorized by Investment Commission, MOEA US$ in Thousands Upper Limit on Investment US$49,461,079 1,596,000 US$119,412,667 3,596,000 2,292,088,923",
+      "htmlSnippet": "<table><caption>Accumulated Investment in Mainland China as of June 30, 2024</caption><tr><th>Investment Amounts Authorized by Investment Commission, MOEA</th><th>Upper Limit on Investment</th></tr><tr><td>49,461,079</td><td>1,596,000</td></tr></table>"
+    }
+  ],
+  "facts": []
+}

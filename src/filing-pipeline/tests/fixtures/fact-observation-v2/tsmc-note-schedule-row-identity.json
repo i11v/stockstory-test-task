@@ -1,0 +1,91 @@
+{
+  "fixtureId": "tsmc-note-schedule-row-identity",
+  "description": "Ending balance note rows stay distinct when the counterparty differs inside the same table.",
+  "fileName": "TSM_2024_Q2.html",
+  "packets": [
+    {
+      "packetId": "packet:table-50675",
+      "primaryRecordId": "table-50675",
+      "primaryKind": "table",
+      "startOffset": 5399021,
+      "endOffset": 5621366,
+      "xpath": "/html[1]/body[1]/document[1]/type[1]/sequence[1]/filename[1]/description[1]/text[1]/div[1296]/table[1]",
+      "textSnippet": "TSMC Global Sumitomo Mitsui Trust Bank, Limited Ending Balance US$27,308 General Motors Financial Company, Inc. Ending Balance US$17,489 Daimler Trucks Finance North America LLC Ending Balance US$16,514",
+      "htmlSnippet": "<table><tr><td>Sumitomo Mitsui Trust Bank, Limited</td><td>Ending Balance</td><td>US$27,308</td></tr><tr><td>General Motors Financial Company, Inc.</td><td>Ending Balance</td><td>US$17,489</td></tr><tr><td>Daimler Trucks Finance North America LLC</td><td>Ending Balance</td><td>US$16,514</td></tr></table>"
+    }
+  ],
+  "facts": [
+    {
+      "factId": "fact:tsmc-global-sumitomo-ending-balance",
+      "packetId": "packet:table-50675",
+      "primaryRecordId": "table-50675",
+      "factType": "marketable-securities-ending-balance",
+      "metricName": "Ending Balance (Note)",
+      "value": {
+        "kind": "money",
+        "amount": "27,308",
+        "currency": "USD",
+        "scale": "thousands"
+      },
+      "period": null,
+      "segmentName": "TSMC Global",
+      "financialStatementAccount": null,
+      "counterparty": "Sumitomo Mitsui Trust Bank, Limited",
+      "rowLabel": "Sumitomo Mitsui Trust Bank, Limited",
+      "columnLabel": "Ending Balance",
+      "noteTopic": "Marketable securities",
+      "accountingBasis": "gaap",
+      "temporalKind": "actual",
+      "evidenceBlockIds": ["table-50675"],
+      "confidence": 0.93
+    },
+    {
+      "factId": "fact:tsmc-global-gm-ending-balance",
+      "packetId": "packet:table-50675",
+      "primaryRecordId": "table-50675",
+      "factType": "marketable-securities-ending-balance",
+      "metricName": "Ending Balance (Note)",
+      "value": {
+        "kind": "money",
+        "amount": "17,489",
+        "currency": "USD",
+        "scale": "thousands"
+      },
+      "period": null,
+      "segmentName": "TSMC Global",
+      "financialStatementAccount": null,
+      "counterparty": "General Motors Financial Company, Inc.",
+      "rowLabel": "General Motors Financial Company, Inc.",
+      "columnLabel": "Ending Balance",
+      "noteTopic": "Marketable securities",
+      "accountingBasis": "gaap",
+      "temporalKind": "actual",
+      "evidenceBlockIds": ["table-50675"],
+      "confidence": 0.93
+    },
+    {
+      "factId": "fact:tsmc-global-daimler-ending-balance",
+      "packetId": "packet:table-50675",
+      "primaryRecordId": "table-50675",
+      "factType": "marketable-securities-ending-balance",
+      "metricName": "Ending Balance (Note)",
+      "value": {
+        "kind": "money",
+        "amount": "16,514",
+        "currency": "USD",
+        "scale": "thousands"
+      },
+      "period": null,
+      "segmentName": "TSMC Global",
+      "financialStatementAccount": null,
+      "counterparty": "Daimler Trucks Finance North America LLC",
+      "rowLabel": "Daimler Trucks Finance North America LLC",
+      "columnLabel": "Ending Balance",
+      "noteTopic": "Marketable securities",
+      "accountingBasis": "gaap",
+      "temporalKind": "actual",
+      "evidenceBlockIds": ["table-50675"],
+      "confidence": 0.93
+    }
+  ]
+}

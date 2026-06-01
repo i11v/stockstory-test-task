@@ -2,6 +2,7 @@ import type { DocumentMetrics, SemanticDocument } from "./document-schema.js"
 import type { ConsolidatedFiling } from "./consolidated-schema.js"
 import type { BlockClassificationRecord } from "./evidence-classifier.js"
 import type { EvidencePacket } from "./evidence-reconciler.js"
+import type { FactObservation } from "./fact-observation-schema.js"
 import type { ExtractedFact, PacketExtractionRecord, UsageMetrics } from "./fact-schema.js"
 
 export type PipelineInput = {
@@ -18,6 +19,7 @@ export type PipelineSuccessBase = {
   readonly evidencePackets: ReadonlyArray<EvidencePacket>
   readonly packetExtractions: ReadonlyArray<PacketExtractionRecord>
   readonly facts: ReadonlyArray<ExtractedFact>
+  readonly observations: ReadonlyArray<FactObservation>
   readonly usage: UsageMetrics
 }
 
@@ -41,6 +43,7 @@ export const makePipelineSuccess = (input: {
   readonly evidencePackets: ReadonlyArray<EvidencePacket>
   readonly packetExtractions: ReadonlyArray<PacketExtractionRecord>
   readonly facts: ReadonlyArray<ExtractedFact>
+  readonly observations: ReadonlyArray<FactObservation>
   readonly usage: UsageMetrics
   readonly consolidated: ConsolidatedFiling
 }): PipelineSuccess => ({
@@ -52,6 +55,7 @@ export const makePipelineSuccess = (input: {
   evidencePackets: [...input.evidencePackets],
   packetExtractions: [...input.packetExtractions],
   facts: [...input.facts],
+  observations: [...input.observations],
   usage: input.usage,
   consolidated: input.consolidated,
 })

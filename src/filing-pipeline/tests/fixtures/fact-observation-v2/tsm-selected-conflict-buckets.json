@@ -1,0 +1,225 @@
+{
+  "fixtureId": "tsm-selected-conflict-buckets",
+  "description": "Selected TSM filing-level conflict buckets stay out of consolidated conflicts after context-aware extraction and grouping.",
+  "fileName": "TSM_2024_Q2.html",
+  "packets": [
+    {
+      "packetId": "packet:table-41505",
+      "primaryRecordId": "table-41505",
+      "primaryKind": "table",
+      "startOffset": 4529441,
+      "endOffset": 4678823,
+      "xpath": "/html[1]/body[1]/document[1]/type[1]/sequence[1]/filename[1]/description[1]/text[1]/div[1252]/table[1]",
+      "textSnippet": "Financial assets at amortized cost ANZ New Zealand (Int'l) Limited US$3,282 N/A US$3,252",
+      "htmlSnippet": "<table><caption>Financial assets at amortized cost</caption><tr><td>ANZ New Zealand (Int'l) Limited</td><td>US$3,282</td><td>N/A</td><td>US$3,252</td></tr></table>"
+    },
+    {
+      "packetId": "packet:table-31861",
+      "primaryRecordId": "table-31861",
+      "primaryKind": "table",
+      "startOffset": 3564960,
+      "endOffset": 3724987,
+      "xpath": "/html[1]/body[1]/document[1]/type[1]/sequence[1]/filename[1]/description[1]/text[1]/div[1217]/table[1]",
+      "textSnippet": "Financial assets at fair value through other comprehensive income ANZ New Zealand (Int'l) Limited US$4,724 N/A US$4,724",
+      "htmlSnippet": "<table><caption>Financial assets at fair value through other comprehensive income</caption><tr><td>ANZ New Zealand (Int'l) Limited</td><td>US$4,724</td><td>N/A</td><td>US$4,724</td></tr></table>"
+    },
+    {
+      "packetId": "packet:table-50675",
+      "primaryRecordId": "table-50675",
+      "primaryKind": "table",
+      "startOffset": 5399021,
+      "endOffset": 5621366,
+      "xpath": "/html[1]/body[1]/document[1]/type[1]/sequence[1]/filename[1]/description[1]/text[1]/div[1296]/table[1]",
+      "textSnippet": "TSMC Global Sumitomo Mitsui Trust Bank, Limited Ending Balance US$27,308 General Motors Financial Company, Inc. Ending Balance US$17,489 Daimler Trucks Finance North America LLC Ending Balance US$16,514",
+      "htmlSnippet": "<table><tr><td>Sumitomo Mitsui Trust Bank, Limited</td><td>Ending Balance</td><td>US$27,308</td></tr><tr><td>General Motors Financial Company, Inc.</td><td>Ending Balance</td><td>US$17,489</td></tr><tr><td>Daimler Trucks Finance North America LLC</td><td>Ending Balance</td><td>US$16,514</td></tr></table>"
+    },
+    {
+      "packetId": "packet:table-55987",
+      "primaryRecordId": "table-55987",
+      "primaryKind": "table",
+      "startOffset": 6036102,
+      "endOffset": 6069980,
+      "xpath": "/html[1]/body[1]/document[1]/type[1]/sequence[1]/filename[1]/description[1]/text[1]/div[1447]/table[1]",
+      "textSnippet": "Accumulated Investment in Mainland China as of June 30, 2024 US$ in Thousands Investment Amounts Authorized by Investment Commission, MOEA US$ in Thousands Upper Limit on Investment US$49,461,079 1,596,000 US$119,412,667 3,596,000 2,292,088,923",
+      "htmlSnippet": "<table><caption>Accumulated Investment in Mainland China as of June 30, 2024</caption><tr><th>Investment Amounts Authorized by Investment Commission, MOEA</th><th>Upper Limit on Investment</th></tr><tr><td>49,461,079</td><td>1,596,000</td></tr></table>"
+    },
+    {
+      "packetId": "packet:table-1557",
+      "primaryRecordId": "table-1557",
+      "primaryKind": "table",
+      "startOffset": 432011,
+      "endOffset": 458922,
+      "xpath": "/html[1]/body[1]/document[1]/type[1]/sequence[1]/filename[1]/description[1]/text[1]/div[96]/table[1]",
+      "textSnippet": "NON-CONTROLLING INTERESTS Total equity 3,820,148,205 TOTAL 5,982,364,014",
+      "htmlSnippet": "<table><tr><td>Total equity</td><td>3,820,148,205</td></tr></table>"
+    },
+    {
+      "packetId": "packet:table-13407",
+      "primaryRecordId": "table-13407",
+      "primaryKind": "table",
+      "startOffset": 1629912,
+      "endOffset": 1684410,
+      "xpath": "/html[1]/body[1]/document[1]/type[1]/sequence[1]/filename[1]/description[1]/text[1]/div[563]/table[1]",
+      "textSnippet": "Employee restricted shares 70,940,676 69,876,381 69,895,542",
+      "htmlSnippet": "<table><caption>Employee restricted shares</caption><tr><td>Total equity</td><td>70,940,676</td></tr></table>"
+    }
+  ],
+  "facts": [
+    {
+      "factId": "fact:anz-amortized-cost-fair-value",
+      "packetId": "packet:table-41505",
+      "primaryRecordId": "table-41505",
+      "factType": "marketable-securities-fair-value",
+      "metricName": "Fair Value",
+      "value": {
+        "kind": "money",
+        "amount": "3,252",
+        "currency": "USD",
+        "scale": "thousands"
+      },
+      "period": {
+        "label": "June 30, 2024",
+        "fiscalPeriod": null,
+        "fiscalYear": 2024
+      },
+      "segmentName": "ANZ New Zealand (Int'l) Limited",
+      "financialStatementAccount": "Financial assets at amortized cost",
+      "counterparty": "ANZ New Zealand (Int'l) Limited",
+      "rowLabel": "ANZ New Zealand (Int'l) Limited",
+      "columnLabel": "Fair Value",
+      "noteTopic": "Financial assets",
+      "accountingBasis": "gaap",
+      "temporalKind": "actual",
+      "evidenceBlockIds": ["table-41505"],
+      "confidence": 0.93
+    },
+    {
+      "factId": "fact:anz-fvoci-fair-value",
+      "packetId": "packet:table-31861",
+      "primaryRecordId": "table-31861",
+      "factType": "marketable-securities-fair-value",
+      "metricName": "Fair Value",
+      "value": {
+        "kind": "money",
+        "amount": "4,724",
+        "currency": "USD",
+        "scale": "thousands"
+      },
+      "period": {
+        "label": "June 30, 2024",
+        "fiscalPeriod": null,
+        "fiscalYear": 2024
+      },
+      "segmentName": "ANZ New Zealand (Int'l) Limited",
+      "financialStatementAccount": "Financial assets at fair value through other comprehensive income",
+      "counterparty": "ANZ New Zealand (Int'l) Limited",
+      "rowLabel": "ANZ New Zealand (Int'l) Limited",
+      "columnLabel": "Fair Value",
+      "noteTopic": "Financial assets",
+      "accountingBasis": "gaap",
+      "temporalKind": "actual",
+      "evidenceBlockIds": ["table-31861"],
+      "confidence": 0.93
+    },
+    {
+      "factId": "fact:tsmc-global-sumitomo-ending-balance",
+      "packetId": "packet:table-50675",
+      "primaryRecordId": "table-50675",
+      "factType": "marketable-securities-ending-balance",
+      "metricName": "Ending Balance (Note)",
+      "value": {
+        "kind": "money",
+        "amount": "27,308",
+        "currency": "USD",
+        "scale": "thousands"
+      },
+      "period": null,
+      "segmentName": "TSMC Global",
+      "financialStatementAccount": null,
+      "counterparty": "Sumitomo Mitsui Trust Bank, Limited",
+      "rowLabel": "Sumitomo Mitsui Trust Bank, Limited",
+      "columnLabel": "Ending Balance",
+      "noteTopic": "Marketable securities",
+      "accountingBasis": "gaap",
+      "temporalKind": "actual",
+      "evidenceBlockIds": ["table-50675"],
+      "confidence": 0.93
+    },
+    {
+      "factId": "fact:tsmc-global-gm-ending-balance",
+      "packetId": "packet:table-50675",
+      "primaryRecordId": "table-50675",
+      "factType": "marketable-securities-ending-balance",
+      "metricName": "Ending Balance (Note)",
+      "value": {
+        "kind": "money",
+        "amount": "17,489",
+        "currency": "USD",
+        "scale": "thousands"
+      },
+      "period": null,
+      "segmentName": "TSMC Global",
+      "financialStatementAccount": null,
+      "counterparty": "General Motors Financial Company, Inc.",
+      "rowLabel": "General Motors Financial Company, Inc.",
+      "columnLabel": "Ending Balance",
+      "noteTopic": "Marketable securities",
+      "accountingBasis": "gaap",
+      "temporalKind": "actual",
+      "evidenceBlockIds": ["table-50675"],
+      "confidence": 0.93
+    },
+    {
+      "factId": "fact:tsmc-global-daimler-ending-balance",
+      "packetId": "packet:table-50675",
+      "primaryRecordId": "table-50675",
+      "factType": "marketable-securities-ending-balance",
+      "metricName": "Ending Balance (Note)",
+      "value": {
+        "kind": "money",
+        "amount": "16,514",
+        "currency": "USD",
+        "scale": "thousands"
+      },
+      "period": null,
+      "segmentName": "TSMC Global",
+      "financialStatementAccount": null,
+      "counterparty": "Daimler Trucks Finance North America LLC",
+      "rowLabel": "Daimler Trucks Finance North America LLC",
+      "columnLabel": "Ending Balance",
+      "noteTopic": "Marketable securities",
+      "accountingBasis": "gaap",
+      "temporalKind": "actual",
+      "evidenceBlockIds": ["table-50675"],
+      "confidence": 0.93
+    },
+    {
+      "factId": "fact:balance-sheet-total-equity",
+      "packetId": "packet:table-1557",
+      "primaryRecordId": "table-1557",
+      "factType": "total-equity",
+      "metricName": "Total equity",
+      "value": {
+        "kind": "money",
+        "amount": "3,820,148,205",
+        "currency": "USD",
+        "scale": null
+      },
+      "period": {
+        "label": "June 30, 2024",
+        "fiscalPeriod": null,
+        "fiscalYear": 2024
+      },
+      "segmentName": null,
+      "financialStatementAccount": null,
+      "counterparty": null,
+      "rowLabel": null,
+      "columnLabel": null,
+      "noteTopic": null,
+      "accountingBasis": "gaap",
+      "temporalKind": "actual",
+      "evidenceBlockIds": ["table-1557"],
+      "confidence": 0.95
+    }
+  ]
+}

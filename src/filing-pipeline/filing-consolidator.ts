@@ -4,8 +4,16 @@ import { basename, extname } from "node:path"
 import * as Context from "effect/Context"
 import { Effect, Layer } from "effect"
 
-import type { ConsolidatedFact, ConsolidatedFiling, FactConflict, FilingIdentity } from "./consolidated-schema.js"
+import type {
+  ConsolidatedFact,
+  ConsolidatedFiling,
+  ConsolidatedSemanticIdentity,
+  FactConflict,
+  FilingIdentity,
+} from "./consolidated-schema.js"
 import type { EvidencePacket } from "./evidence-reconciler.js"
+import { toFactObservation, type FactMeasure, type FactObservation } from "./fact-observation-schema.js"
+import { resolveFactSemanticMapping, type FactIdentityField, type FactSemanticMapping } from "./fact-semantic-mapping.js"
 import type { FiscalPeriod } from "./fact-schema.js"
 import type { ExtractedFact, FactValue, SourceReference, PacketExtractionRecord } from "./fact-schema.js"
 import type { PipelineSuccessBase } from "./pipeline-schema.js"
@@ -16,6 +24,16 @@ type PacketContext = {
   readonly packet: EvidencePacket
   readonly extraction: PacketExtractionRecord | undefined
 }
+
+type ObservedFactCandidate = {
+  readonly fact: ExtractedFact
+  readonly observation: FactObservation
+  readonly mapping: FactSemanticMapping
+  readonly factKey: string
+  readonly valueKey: string
+}
+
+type ObservedFactIdentitySource = Pick<ObservedFactCandidate, "fact" | "observation" | "mapping">
 
 export class FilingConsolidator extends Context.Service<
   FilingConsolidator,
@@ -45,13 +63,17 @@ export const consolidatePipelineResult = (input: PipelineSuccessBase): Consolida
       return [packet.packetId, { packet, extraction }] as const
     }),
   )
-  const groupedFacts = groupFactsByKey(input.facts)
+  const observationById = new Map(input.observations.map((observation) => [observation.observationId, observation] as const))
+  const observedFacts = input.facts.map((fact) =>
+    toObservedFactCandidate(fact, observationById.get(fact.factId) ?? toFactObservation(fact)),
+  )
+  const groupedFacts = groupObservedFactsByKey(observedFacts)
   const acceptedFacts: Array<ConsolidatedFact> = []
   const conflicts: Array<FactConflict> = []
 
   for (const factKey of [...groupedFacts.keys()].sort((left, right) => left.localeCompare(right))) {
     const facts = groupedFacts.get(factKey) ?? []
-    const groupedValues = groupFactsByValue(facts)
+    const groupedValues = groupObservedFactsByValue(facts)
 
     if (groupedValues.size === 1) {
       const duplicateFacts = [...groupedValues.values()][0] ?? []
@@ -64,12 +86,14 @@ export const consolidatePipelineResult = (input: PipelineSuccessBase): Consolida
       continue
     }
 
-    const candidates = [...facts].sort((left, right) => compareFacts(left, right, packetContextById))
+    const candidates = [...facts].sort((left, right) => compareObservedFactCandidates(left, right, packetContextById))
 
     conflicts.push({
       conflictId: deriveConflictId({ factKey, candidates }),
       factKey,
-      candidates,
+      semanticIdentity: deriveConsolidatedSemanticIdentity(candidates[0]!.observation),
+      candidates: candidates.map((candidate) => candidate.fact),
+      candidateObservations: candidates.map((candidate) => candidate.observation),
       reason: "conflicting-values",
     })
   }
@@ -94,6 +118,7 @@ export const consolidatePipelineResult = (input: PipelineSuccessBase): Consolida
     facts: acceptedFacts.sort(compareConsolidatedFacts),
     conflicts: conflicts.sort((left, right) => left.conflictId.localeCompare(right.conflictId)),
     candidateFacts: [...input.facts],
+    candidateObservations: observedFacts.map((candidate) => candidate.observation),
   }
 }
 
@@ -133,22 +158,79 @@ export const parseFilingIdentityFromFileName = (fileName: string): FilingIdentit
 }
 
 export const deriveFactKey = (fact: ExtractedFact): string =>
-  JSON.stringify({
-    factType: normalizeComparableText(fact.factType),
-    metricName: normalizeComparableText(fact.metricName),
-    periodLabel: normalizeNullableComparableText(fact.period?.label ?? null),
-    fiscalPeriod: fact.period?.fiscalPeriod ?? null,
-    fiscalYear: fact.period?.fiscalYear ?? null,
-    segmentName: normalizeNullableComparableText(fact.segmentName),
-    accountingBasis: fact.accountingBasis,
-    temporalKind: fact.temporalKind,
-  })
+  toObservedFactCandidate(fact, toFactObservation(fact)).factKey
 
-const groupFactsByKey = (facts: ReadonlyArray<ExtractedFact>): Map<string, Array<ExtractedFact>> => {
-  const grouped = new Map<string, Array<ExtractedFact>>()
+const getFactGroupingIdentityFieldValue = (candidate: ObservedFactIdentitySource, field: FactIdentityField): unknown => {
+  switch (field) {
+    case "conceptOntologyName":
+      return normalizeNullableComparableText(candidate.observation.concept.ontology?.ontologyName ?? null)
+    case "conceptId":
+      return normalizeComparableText(getObservationConceptId(candidate.observation))
+    case "conceptCanonicalName":
+      return normalizeComparableText(candidate.observation.concept.canonicalName)
+    case "measureSemantics":
+      return normalizeComparableText(candidate.observation.measure.semantics)
+    case "rawMetricName":
+      return normalizeComparableText(candidate.observation.concept.rawMetricName)
+    case "factType":
+      return normalizeComparableText(candidate.fact.factType)
+    case "metricName":
+      return normalizeComparableText(candidate.observation.concept.rawMetricName)
+    case "periodLabel":
+      return normalizeNullableComparableText(candidate.observation.context.period?.label ?? null)
+    case "fiscalPeriod":
+      return candidate.observation.context.period?.fiscalPeriod ?? null
+    case "fiscalYear":
+      return candidate.observation.context.period?.fiscalYear ?? null
+    case "segmentName":
+      return normalizeNullableComparableText(candidate.observation.context.reportingEntity)
+    case "financialStatementAccount":
+      return normalizeNullableComparableText(candidate.observation.context.financialStatementAccount)
+    case "counterparty":
+      return normalizeNullableComparableText(candidate.observation.context.counterparty)
+    case "rowLabel":
+      return normalizeNullableComparableText(candidate.observation.context.rowLabel)
+    case "columnLabel":
+      return normalizeNullableComparableText(candidate.observation.context.columnLabel)
+    case "noteTopic":
+      return normalizeNullableComparableText(candidate.observation.context.noteTopic)
+    case "accountingBasis":
+      return candidate.observation.context.accountingBasis
+    case "temporalKind":
+      return candidate.observation.context.temporalKind
+  }
+}
+
+const buildFactGroupingIdentity = (candidate: ObservedFactIdentitySource): Record<string, unknown> => {
+  const mapping = candidate.mapping
+
+  return Object.fromEntries(
+    mapping.identityFields.map((field) => [field, getFactGroupingIdentityFieldValue(candidate, field)] as const),
+  )
+}
+
+const toObservedFactCandidate = (fact: ExtractedFact, observation: FactObservation): ObservedFactCandidate => {
+  const mapping = resolveFactSemanticMapping(fact)
+  const candidateWithoutKeys = {
+    fact,
+    observation,
+    mapping,
+  }
+
+  return {
+    ...candidateWithoutKeys,
+    factKey: JSON.stringify(buildFactGroupingIdentity(candidateWithoutKeys)),
+    valueKey: deriveObservationValueKey(observation.measure),
+  }
+}
+
+const groupObservedFactsByKey = (
+  facts: ReadonlyArray<ObservedFactCandidate>,
+): Map<string, Array<ObservedFactCandidate>> => {
+  const grouped = new Map<string, Array<ObservedFactCandidate>>()
 
   for (const fact of facts) {
-    const factKey = deriveFactKey(fact)
+    const factKey = fact.factKey
     const group = grouped.get(factKey)
 
     if (group === undefined) {
@@ -162,11 +244,13 @@ const groupFactsByKey = (facts: ReadonlyArray<ExtractedFact>): Map<string, Array
   return grouped
 }
 
-const groupFactsByValue = (facts: ReadonlyArray<ExtractedFact>): Map<string, Array<ExtractedFact>> => {
-  const grouped = new Map<string, Array<ExtractedFact>>()
+const groupObservedFactsByValue = (
+  facts: ReadonlyArray<ObservedFactCandidate>,
+): Map<string, Array<ObservedFactCandidate>> => {
+  const grouped = new Map<string, Array<ObservedFactCandidate>>()
 
   for (const fact of facts) {
-    const valueKey = deriveValueKey(fact.value)
+    const valueKey = fact.valueKey
     const group = grouped.get(valueKey)
 
     if (group === undefined) {
@@ -182,21 +266,24 @@ const groupFactsByValue = (facts: ReadonlyArray<ExtractedFact>): Map<string, Arr
 
 const mergeExactDuplicateFacts = (
   factKey: string,
-  facts: ReadonlyArray<ExtractedFact>,
+  facts: ReadonlyArray<ObservedFactCandidate>,
   packetContextById: ReadonlyMap<string, PacketContext>,
 ): ConsolidatedFact => {
-  const sortedFacts = [...facts].sort((left, right) => compareFacts(left, right, packetContextById))
-  const selectedFact = sortedFacts[0]!
+  const sortedFacts = [...facts].sort((left, right) => compareObservedFactCandidates(left, right, packetContextById))
+  const selectedFact = sortedFacts[0]!.fact
+  const mergedFact: ExtractedFact = {
+    ...selectedFact,
+    confidence: Math.max(...sortedFacts.map((fact) => fact.fact.confidence)),
+    evidenceBlockIds: mergeEvidenceBlockIds(sortedFacts.map((fact) => fact.fact)),
+    sources: mergeSources(sortedFacts.map((fact) => fact.fact)),
+  }
 
   return {
     factKey,
-    fact: {
-      ...selectedFact,
-      confidence: Math.max(...sortedFacts.map((fact) => fact.confidence)),
-      evidenceBlockIds: mergeEvidenceBlockIds(sortedFacts),
-      sources: mergeSources(sortedFacts),
-    },
-    contributingFactIds: sortedFacts.map((fact) => fact.factId).sort((left, right) => left.localeCompare(right)),
+    semanticIdentity: deriveConsolidatedSemanticIdentity(toFactObservation(mergedFact)),
+    fact: mergedFact,
+    observation: toFactObservation(mergedFact),
+    contributingFactIds: sortedFacts.map((fact) => fact.fact.factId).sort((left, right) => left.localeCompare(right)),
   }
 }
 
@@ -228,38 +315,59 @@ const mergeSources = (facts: ReadonlyArray<ExtractedFact>): Array<SourceReferenc
   return [...dedupedByKey.values()].sort(compareSourceReferences)
 }
 
-const compareFacts = (
-  left: ExtractedFact,
-  right: ExtractedFact,
+const compareObservedFactCandidates = (
+  left: ObservedFactCandidate,
+  right: ObservedFactCandidate,
   packetContextById: ReadonlyMap<string, PacketContext>,
 ): number => {
-  if (left.confidence !== right.confidence) {
-    return right.confidence - left.confidence
+  const leftConceptOntologyName = left.observation.concept.ontology?.ontologyName ?? null
+  const rightConceptOntologyName = right.observation.concept.ontology?.ontologyName ?? null
+
+  if (leftConceptOntologyName !== rightConceptOntologyName) {
+    return compareNullableText(leftConceptOntologyName, rightConceptOntologyName)
   }
 
-  const leftPrimaryKindScore = getPrimaryKindScore(packetContextById.get(left.packetId)?.packet)
-  const rightPrimaryKindScore = getPrimaryKindScore(packetContextById.get(right.packetId)?.packet)
+  const leftConceptId = getObservationConceptId(left.observation)
+  const rightConceptId = getObservationConceptId(right.observation)
+
+  if (leftConceptId !== rightConceptId) {
+    return leftConceptId.localeCompare(rightConceptId)
+  }
+
+  if (left.observation.measure.semantics !== right.observation.measure.semantics) {
+    return left.observation.measure.semantics.localeCompare(right.observation.measure.semantics)
+  }
+
+  const leftFact = left.fact
+  const rightFact = right.fact
+
+  if (leftFact.confidence !== rightFact.confidence) {
+    return rightFact.confidence - leftFact.confidence
+  }
+
+  const leftPrimaryKindScore = getPrimaryKindScore(packetContextById.get(leftFact.packetId)?.packet)
+  const rightPrimaryKindScore = getPrimaryKindScore(packetContextById.get(rightFact.packetId)?.packet)
 
   if (leftPrimaryKindScore !== rightPrimaryKindScore) {
     return rightPrimaryKindScore - leftPrimaryKindScore
   }
 
-  const leftFallbackScore = getFallbackScore(packetContextById.get(left.packetId))
-  const rightFallbackScore = getFallbackScore(packetContextById.get(right.packetId))
+  const leftFallbackScore = getFallbackScore(packetContextById.get(leftFact.packetId))
+  const rightFallbackScore = getFallbackScore(packetContextById.get(rightFact.packetId))
 
   if (leftFallbackScore !== rightFallbackScore) {
     return rightFallbackScore - leftFallbackScore
   }
 
-  if (left.sources.length !== right.sources.length) {
-    return right.sources.length - left.sources.length
+  if (leftFact.sources.length !== rightFact.sources.length) {
+    return rightFact.sources.length - leftFact.sources.length
   }
 
-  if (left.evidenceBlockIds.length !== right.evidenceBlockIds.length) {
-    return right.evidenceBlockIds.length - left.evidenceBlockIds.length
+  if (leftFact.evidenceBlockIds.length !== rightFact.evidenceBlockIds.length) {
+    return rightFact.evidenceBlockIds.length - leftFact.evidenceBlockIds.length
   }
 
-  return left.factId.localeCompare(right.factId)
+  return leftFact.factId.localeCompare(rightFact.factId)
 }
 
 const getPrimaryKindScore = (packet: EvidencePacket | undefined): number => {
@@ -305,6 +413,8 @@ const getEarliestSourceOffset = (sources: ReadonlyArray<SourceReference>): numbe
 
 const deriveValueKey = (value: FactValue): string => JSON.stringify(normalizeFactValue(value))
 
+const deriveObservationValueKey = (measure: FactMeasure): string => JSON.stringify(normalizeObservationMeasure(measure))
+
 const normalizeFactValue = (value: FactValue): Record<string, unknown> => {
   switch (value.kind) {
     case "money":
@@ -334,20 +444,76 @@ const normalizeFactValue = (value: FactValue): Record<string, unknown> => {
   }
 }
 
+const normalizeObservationMeasure = (measure: FactMeasure): Record<string, unknown> => {
+  switch (measure.kind) {
+    case "monetary":
+      return {
+        kind: measure.kind,
+        amount: measure.amount.trim(),
+        currency: normalizeNullableComparableText(measure.currency),
+        scale: measure.scale,
+      }
+    case "numeric":
+      return {
+        kind: measure.kind,
+        value: measure.value.trim(),
+        unit: normalizeNullableComparableText(measure.unit),
+        scale: measure.scale,
+      }
+    case "percentage":
+      return {
+        kind: measure.kind,
+        value: measure.value.trim(),
+      }
+    case "text":
+      return {
+        kind: measure.kind,
+        value: normalizeComparableText(measure.value),
+      }
+  }
+}
+
 const normalizeComparableText = (value: string): string => value.replace(/\s+/g, " ").trim().toLowerCase()
 
 const normalizeNullableComparableText = (value: string | null): string | null =>
   value === null ? null : normalizeComparableText(value)
 
+const getObservationConceptId = (observation: FactObservation): string =>
+  observation.concept.ontology?.conceptId ?? observation.concept.canonicalName
+
+const compareNullableText = (left: string | null, right: string | null): number => {
+  if (left === right) {
+    return 0
+  }
+
+  if (left === null) {
+    return -1
+  }
+
+  if (right === null) {
+    return 1
+  }
+
+  return left.localeCompare(right)
+}
+
+const deriveConsolidatedSemanticIdentity = (observation: FactObservation): ConsolidatedSemanticIdentity => ({
+  conceptOntologyName: observation.concept.ontology?.ontologyName ?? null,
+  conceptId: getObservationConceptId(observation),
+  conceptDisplayName: observation.concept.canonicalName,
+  conceptCanonicalName: observation.concept.canonicalName,
+  measureSemantics: observation.measure.semantics,
+})
+
 const deriveConflictId = (input: {
   readonly factKey: string
-  readonly candidates: ReadonlyArray<ExtractedFact>
+  readonly candidates: ReadonlyArray<ObservedFactCandidate>
 }): string =>
   `conflict:${createHash("sha256")
     .update(
       JSON.stringify({
         factKey: input.factKey,
-        candidateFactIds: input.candidates.map((candidate) => candidate.factId),
+        candidateFactIds: input.candidates.map((candidate) => candidate.observation.observationId),
       }),
     )
     .digest("hex")}`

@@ -14,6 +14,7 @@ import {
   EvidenceExtractor,
   evidenceExtractorLiveLayer,
 } from "./evidence-extractor.js"
+import { toFactObservations } from "./fact-observation-schema.js"
 import {
   FilingConsolidator,
   filingConsolidatorLiveLayer,
@@ -64,6 +65,7 @@ export const filingPipelineLayer: Layer.Layer<
         const evidencePackets = yield* evidenceReconciler.reconcile(document, blockClassifications)
         const packetExtractions = yield* evidenceExtractor.extractPackets(evidencePackets)
         const facts = packetExtractions.flatMap((packetExtraction) => packetExtraction.facts)
+        const observations = toFactObservations(facts)
         const usage = sumUsageMetrics([
           ...blockClassifications.map((classification) => classification.usage),
           ...packetExtractions.map((packetExtraction) => packetExtraction.usage),
@@ -82,6 +84,7 @@ export const filingPipelineLayer: Layer.Layer<
           evidencePackets,
           packetExtractions,
           facts,
+          observations,
           usage,
         }
         const consolidated = yield* filingConsolidator.consolidate(draftResult)
@@ -94,6 +97,7 @@ export const filingPipelineLayer: Layer.Layer<
           evidencePackets,
           packetExtractions,
           facts,
+          observations,
           usage,
           consolidated,
         })

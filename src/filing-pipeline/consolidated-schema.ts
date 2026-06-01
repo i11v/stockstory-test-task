@@ -1,11 +1,24 @@
 import { Schema } from "effect"
 
 import { DocumentMetrics } from "./document-schema.js"
+import { FactObservation } from "./fact-observation-schema.js"
 import { ExtractedFact, FiscalPeriod, UsageMetrics } from "./fact-schema.js"
+
+export const ConsolidatedSemanticIdentity = Schema.Struct({
+  conceptOntologyName: Schema.NullOr(Schema.String),
+  conceptId: Schema.String,
+  conceptDisplayName: Schema.String,
+  conceptCanonicalName: Schema.String,
+  measureSemantics: Schema.String,
+})
+
+export type ConsolidatedSemanticIdentity = typeof ConsolidatedSemanticIdentity.Type
 
 export const ConsolidatedFact = Schema.Struct({
   factKey: Schema.String,
+  semanticIdentity: ConsolidatedSemanticIdentity,
   fact: ExtractedFact,
+  observation: FactObservation,
   contributingFactIds: Schema.Array(Schema.String),
 })
 
@@ -14,7 +27,9 @@ export type ConsolidatedFact = typeof ConsolidatedFact.Type
 export const FactConflict = Schema.Struct({
   conflictId: Schema.String,
   factKey: Schema.String,
+  semanticIdentity: ConsolidatedSemanticIdentity,
   candidates: Schema.Array(ExtractedFact),
+  candidateObservations: Schema.Array(FactObservation),
   reason: Schema.String,
 })
 
@@ -52,6 +67,7 @@ export const ConsolidatedFiling = Schema.Struct({
   facts: Schema.Array(ConsolidatedFact),
   conflicts: Schema.Array(FactConflict),
   candidateFacts: Schema.Array(ExtractedFact),
+  candidateObservations: Schema.Array(FactObservation),
 })
 
 export type ConsolidatedFiling = typeof ConsolidatedFiling.Type

@@ -1,0 +1,85 @@
+{
+  "fixtureId": "anz-duplicate-with-matching-context",
+  "description": "Matching marketable security facts still merge when the new context fields are identical.",
+  "fileName": "TSM_2024_Q2.html",
+  "packets": [
+    {
+      "packetId": "packet:table-41505-primary",
+      "primaryRecordId": "table-41505-primary",
+      "primaryKind": "table",
+      "startOffset": 4529441,
+      "endOffset": 4678823,
+      "xpath": "/html[1]/body[1]/document[1]/type[1]/sequence[1]/filename[1]/description[1]/text[1]/div[1252]/table[1]",
+      "textSnippet": "Financial assets at amortized cost ANZ New Zealand (Int'l) Limited US$3,282 N/A US$3,252",
+      "htmlSnippet": "<table><caption>Financial assets at amortized cost</caption><tr><td>ANZ New Zealand (Int'l) Limited</td><td>US$3,282</td><td>N/A</td><td>US$3,252</td></tr></table>"
+    },
+    {
+      "packetId": "packet:table-41505-duplicate",
+      "primaryRecordId": "table-41505-duplicate",
+      "primaryKind": "table",
+      "startOffset": 4529441,
+      "endOffset": 4678823,
+      "xpath": "/html[1]/body[1]/document[1]/type[1]/sequence[1]/filename[1]/description[1]/text[1]/div[1252]/table[1]",
+      "textSnippet": "Financial assets at amortized cost ANZ New Zealand (Int'l) Limited US$3,282 N/A US$3,252",
+      "htmlSnippet": "<table><caption>Financial assets at amortized cost</caption><tr><td>ANZ New Zealand (Int'l) Limited</td><td>US$3,282</td><td>N/A</td><td>US$3,252</td></tr></table>"
+    }
+  ],
+  "facts": [
+    {
+      "factId": "fact:anz-amortized-cost-fair-value-primary",
+      "packetId": "packet:table-41505-primary",
+      "primaryRecordId": "table-41505-primary",
+      "factType": "marketable-securities-fair-value",
+      "metricName": "Fair Value",
+      "value": {
+        "kind": "money",
+        "amount": "3,252",
+        "currency": "USD",
+        "scale": "thousands"
+      },
+      "period": {
+        "label": "June 30, 2024",
+        "fiscalPeriod": null,
+        "fiscalYear": 2024
+      },
+      "segmentName": "ANZ New Zealand (Int'l) Limited",
+      "financialStatementAccount": "Financial assets at amortized cost",
+      "counterparty": "ANZ New Zealand (Int'l) Limited",
+      "rowLabel": "ANZ New Zealand (Int'l) Limited",
+      "columnLabel": "Fair Value",
+      "noteTopic": "Financial assets",
+      "accountingBasis": "gaap",
+      "temporalKind": "actual",
+      "evidenceBlockIds": ["table-41505-primary"],
+      "confidence": 0.93
+    },
+    {
+      "factId": "fact:anz-amortized-cost-fair-value-duplicate",
+      "packetId": "packet:table-41505-duplicate",
+      "primaryRecordId": "table-41505-duplicate",
+      "factType": "marketable-securities-fair-value",
+      "metricName": "Fair Value",
+      "value": {
+        "kind": "money",
+        "amount": "3,252",
+        "currency": "USD",
+        "scale": "thousands"
+      },
+      "period": {
+        "label": "June 30, 2024",
+        "fiscalPeriod": null,
+        "fiscalYear": 2024
+      },
+      "segmentName": "ANZ New Zealand (Int'l) Limited",
+      "financialStatementAccount": "Financial assets at amortized cost",
+      "counterparty": "ANZ New Zealand (Int'l) Limited",
+      "rowLabel": "ANZ New Zealand (Int'l) Limited",
+      "columnLabel": "Fair Value",
+      "noteTopic": "Financial assets",
+      "accountingBasis": "gaap",
+      "temporalKind": "actual",
+      "evidenceBlockIds": ["table-41505-duplicate"],
+      "confidence": 0.91
+    }
+  ]
+}

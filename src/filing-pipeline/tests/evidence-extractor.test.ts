@@ -7,14 +7,14 @@ import type { BlockClassificationRecord, BlockClassificationResult } from "../ev
 import {
   buildExtractorInputPacket,
   buildPacketExtractionPrompt,
-  deriveManagementQuoteId,
+  deriveNarrativeItemId,
   evidenceExtractorLayer,
   EvidenceExtractor,
-  materializeManagementQuotes,
+  materializeNarrativeItems,
   materializePacketFacts,
 } from "../evidence-extractor.js"
 import type { EvidencePacket, EvidencePacketBlock } from "../evidence-reconciler.js"
-import type { ExtractedFactCandidate, ManagementQuoteCandidate } from "../fact-schema.js"
+import type { ExtractedFactCandidate, NarrativeItemCandidate } from "../fact-schema.js"
 import { loadSnippetFixture, makeSnippetCandidate, makeSnippetPacket } from "./fact-observation-snippet-fixtures.js"
 
 const makeClassificationResult = (overrides?: Partial<BlockClassificationResult>): BlockClassificationResult => ({
@@ -211,8 +211,9 @@ const makeCandidate = (overrides?: Partial<ExtractedFactCandidate>): ExtractedFa
   ...overrides,
 })
 
-const makeManagementQuoteCandidate = (overrides?: Partial<ManagementQuoteCandidate>): ManagementQuoteCandidate => ({
-  quoteText: "We are entering 2026 with strong demand and healthy momentum,",
+const makeNarrativeCandidate = (overrides?: Partial<NarrativeItemCandidate>): NarrativeItemCandidate => ({
+  kind: "management-quote",
+  text: "We are entering 2026 with strong demand and healthy momentum,",
   speakerName: "Jane Doe",
   speakerRole: "Chief Executive Officer",
   topic: "guidance",
@@ -278,11 +279,15 @@ describe("EvidenceExtractor", () => {
     expect(prompt.systemPrompt).toContain("If a subtotal row such as Total equity appears inside a captioned note table")
     expect(prompt.systemPrompt).toContain("For value.scale, use only ones, thousands, millions, billions, or null")
     expect(prompt.systemPrompt).toContain("If the packet does not explicitly state one of those scales, return null")
-    expect(prompt.systemPrompt).toContain("Only emit managementQuotes attributable to management or executive leadership")
+    expect(prompt.systemPrompt).toContain("Only emit management-quote narrative items attributable to management or executive leadership")
+    expect(prompt.systemPrompt).toContain("Guidance and risk narrative items must be direct contiguous prose spans copied exactly from the packet")
+    expect(prompt.systemPrompt).toContain("Do not emit generic safe-harbor boilerplate")
     expect(prompt.systemPrompt).toContain("When one speaker is explicitly attributed and immediately continues across adjacent quoted spans")
     expect(prompt.userPrompt).toContain("Example: table-actual-fact")
     expect(prompt.userPrompt).toContain("Example: table-cash-flow-headline-rows")
     expect(prompt.userPrompt).toContain("Example: table-marketable-securities-numeric-row-fact")
+    expect(prompt.userPrompt).toContain("Example: section-guidance-commentary")
+    expect(prompt.userPrompt).toContain("Example: section-risk-factor-prose")
     expect(prompt.userPrompt).toContain("Example: section-adjacent-management-quotes")
     expect(prompt.userPrompt).toContain('"packetId": "packet:table-2"')
   })
@@ -321,14 +326,14 @@ describe("EvidenceExtractor", () => {
     }
 
     expect(
-      materializeManagementQuotes({
+      materializeNarrativeItems({
         packet,
         response: {
           facts: [],
-          managementQuotes: [
-            makeManagementQuoteCandidate(),
-            makeManagementQuoteCandidate({
-              quoteText: "The product is well received.",
+          narrative: [
+            makeNarrativeCandidate(),
+            makeNarrativeCandidate({
+              text: "The product is well received.",
               speakerName: "Alex Roe",
               speakerRole: "Investor Relations",
               topic: "results",
@@ -339,18 +344,20 @@ describe("EvidenceExtractor", () => {
       }),
     ).toEqual([
       {
-        quoteId: deriveManagementQuoteId({
+        narrativeId: deriveNarrativeItemId({
           packetId: "packet:section-1",
           primaryRecordId: "section-1",
-          quoteText: "We are entering 2026 with strong demand and healthy momentum",
+          kind: "management-quote",
+          text: "We are entering 2026 with strong demand and healthy momentum",
           speakerName: "Jane Doe",
           speakerRole: "Chief Executive Officer",
         }),
         packetId: "packet:section-1",
         primaryRecordId: "section-1",
+        kind: "management-quote",
         speakerName: "Jane Doe",
         speakerRole: "Chief Executive Officer",
-        quoteText: "We are entering 2026 with strong demand and healthy momentum",
+        text: "We are entering 2026 with strong demand and healthy momentum",
         topic: "guidance",
         confidence: 0.95,
         evidenceBlockIds: ["section-1"],
@@ -391,13 +398,14 @@ describe("EvidenceExtractor", () => {
     }
 
     expect(
-      materializeManagementQuotes({
+      materializeNarrativeItems({
         packet,
         response: {
           facts: [],
-          managementQuotes: [
+          narrative: [
             {
-              quoteText:
+              kind: "management-quote",
+              text:
                 "Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand,",
               speakerName: "Tony Zhao",
               speakerRole: "founder, chairman and CEO of Agora, Inc.",
@@ -406,7 +414,8 @@ describe("EvidenceExtractor", () => {
               evidenceBlockIds: ["section-3", "missing-block"],
             },
             {
-              quoteText:
+              kind: "management-quote",
+              text:
                 "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge.",
               speakerName: "Tony Zhao",
               speakerRole: "founder, chairman and CEO of Agora, Inc.",
@@ -419,19 +428,21 @@ describe("EvidenceExtractor", () => {
       }),
     ).toEqual([
       {
-        quoteId: deriveManagementQuoteId({
+        narrativeId: deriveNarrativeItemId({
           packetId: "packet:api-2023-q1-section-3",
           primaryRecordId: "section-3",
-          quoteText:
+          kind: "management-quote",
+          text:
             "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge.",
           speakerName: "Tony Zhao",
           speakerRole: "founder, chairman and CEO of Agora, Inc",
         }),
         packetId: "packet:api-2023-q1-section-3",
         primaryRecordId: "section-3",
+        kind: "management-quote",
         speakerName: "Tony Zhao",
         speakerRole: "founder, chairman and CEO of Agora, Inc",
-        quoteText:
+        text:
           "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge.",
         topic: "strategy",
         confidence: 0.94,
@@ -449,19 +460,21 @@ describe("EvidenceExtractor", () => {
         ],
       },
       {
-        quoteId: deriveManagementQuoteId({
+        narrativeId: deriveNarrativeItemId({
           packetId: "packet:api-2023-q1-section-3",
           primaryRecordId: "section-3",
-          quoteText:
+          kind: "management-quote",
+          text:
             "Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand",
           speakerName: "Tony Zhao",
           speakerRole: "founder, chairman and CEO of Agora, Inc",
         }),
         packetId: "packet:api-2023-q1-section-3",
         primaryRecordId: "section-3",
+        kind: "management-quote",
         speakerName: "Tony Zhao",
         speakerRole: "founder, chairman and CEO of Agora, Inc",
-        quoteText:
+        text:
           "Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand",
         topic: "strategy",
         confidence: 0.94,
@@ -481,20 +494,191 @@ describe("EvidenceExtractor", () => {
     ])
   })
 
+  test("materializes non-quote guidance and risk narrative items without speaker attribution", () => {
+    const packet: EvidencePacket = {
+      packetId: "packet:section-6",
+      primaryRecordId: "section-6",
+      primaryKind: "section",
+      blockIds: ["section-6"],
+      blocks: [
+        makePacketBlock({
+          recordId: "section-6",
+          kind: "section",
+          role: "primary",
+          text:
+            "A reconciliation of this non-GAAP financial guidance measure to a corresponding GAAP financial guidance measure is not available on a forward-looking basis because we do not provide guidance on GAAP income (loss) from operations without unreasonable effort. These risks and uncertainties include risks associated with our ability to attract new customers and manage our growth.",
+          html:
+            "<p>A reconciliation of this non-GAAP financial guidance measure to a corresponding GAAP financial guidance measure is not available on a forward-looking basis because we do not provide guidance on GAAP income (loss) from operations without unreasonable effort. These risks and uncertainties include risks associated with our ability to attract new customers and manage our growth.</p>",
+          startIndex: 40,
+          endIndex: 420,
+          xpaths: ["/html/body/p[3]"],
+        }),
+      ],
+      usedFallback: false,
+    }
+
+    const items = materializeNarrativeItems({
+      packet,
+      response: {
+        narrative: [
+          {
+            kind: "guidance",
+            text:
+              "A reconciliation of this non-GAAP financial guidance measure to a corresponding GAAP financial guidance measure is not available on a forward-looking basis because we do not provide guidance on GAAP income (loss) from operations without unreasonable effort.",
+            speakerName: "Jane Doe",
+            speakerRole: "Chief Executive Officer",
+            topic: "guidance",
+            confidence: 0.84,
+            evidenceBlockIds: ["section-6", "missing-block"],
+          },
+          {
+            kind: "risk",
+            text:
+              "These risks and uncertainties include risks associated with our ability to attract new customers and manage our growth.",
+            speakerName: "Jane Doe",
+            speakerRole: "Chief Executive Officer",
+            topic: "risk",
+            confidence: 0.81,
+            evidenceBlockIds: ["section-6"],
+          },
+        ],
+      },
+    })
+
+    expect(items).toHaveLength(2)
+    expect(items).toContainEqual({
+      narrativeId: deriveNarrativeItemId({
+        packetId: "packet:section-6",
+        primaryRecordId: "section-6",
+        kind: "guidance",
+        text:
+          "A reconciliation of this non-GAAP financial guidance measure to a corresponding GAAP financial guidance measure is not available on a forward-looking basis because we do not provide guidance on GAAP income (loss) from operations without unreasonable effort.",
+        speakerName: null,
+        speakerRole: null,
+      }),
+      packetId: "packet:section-6",
+      primaryRecordId: "section-6",
+      kind: "guidance",
+      speakerName: null,
+      speakerRole: null,
+      text:
+        "A reconciliation of this non-GAAP financial guidance measure to a corresponding GAAP financial guidance measure is not available on a forward-looking basis because we do not provide guidance on GAAP income (loss) from operations without unreasonable effort.",
+      topic: "guidance",
+      confidence: 0.84,
+      evidenceBlockIds: ["section-6"],
+      sources: [
+        {
+          type: "offset-range",
+          startOffset: 40,
+          endOffset: 420,
+        },
+        {
+          type: "xpath",
+          value: "/html/body/p[3]",
+        },
+      ],
+    })
+    expect(items).toContainEqual({
+      narrativeId: deriveNarrativeItemId({
+        packetId: "packet:section-6",
+        primaryRecordId: "section-6",
+        kind: "risk",
+        text:
+          "These risks and uncertainties include risks associated with our ability to attract new customers and manage our growth.",
+        speakerName: null,
+        speakerRole: null,
+      }),
+      packetId: "packet:section-6",
+      primaryRecordId: "section-6",
+      kind: "risk",
+      speakerName: null,
+      speakerRole: null,
+      text:
+        "These risks and uncertainties include risks associated with our ability to attract new customers and manage our growth.",
+      topic: "risk",
+      confidence: 0.81,
+      evidenceBlockIds: ["section-6"],
+      sources: [
+        {
+          type: "offset-range",
+          startOffset: 40,
+          endOffset: 420,
+        },
+        {
+          type: "xpath",
+          value: "/html/body/p[3]",
+        },
+      ],
+    })
+  })
+
+  test("drops boilerplate non-quote narrative items for safe harbor and webcast logistics", () => {
+    const packet: EvidencePacket = {
+      packetId: "packet:section-8",
+      primaryRecordId: "section-8",
+      primaryKind: "section",
+      blockIds: ["section-8"],
+      blocks: [
+        makePacketBlock({
+          recordId: "section-8",
+          kind: "section",
+          role: "primary",
+          text:
+            "This press release contains forward-looking statements within the meaning of the Private Securities Litigation Reform Act of 1995. The company will host a conference call and webcast for analysts and investors tomorrow.",
+          html:
+            "<p>This press release contains forward-looking statements within the meaning of the Private Securities Litigation Reform Act of 1995. The company will host a conference call and webcast for analysts and investors tomorrow.</p>",
+          startIndex: 0,
+          endIndex: 220,
+          xpaths: ["/html/body/p[8]"],
+        }),
+      ],
+      usedFallback: false,
+    }
+
+    expect(
+      materializeNarrativeItems({
+        packet,
+        response: {
+          narrative: [
+            {
+              kind: "risk",
+              text:
+                "This press release contains forward-looking statements within the meaning of the Private Securities Litigation Reform Act of 1995.",
+              speakerName: null,
+              speakerRole: null,
+              topic: "risk",
+              confidence: 0.75,
+              evidenceBlockIds: ["section-8"],
+            },
+            {
+              kind: "guidance",
+              text: "The company will host a conference call and webcast for analysts and investors tomorrow.",
+              speakerName: null,
+              speakerRole: null,
+              topic: "guidance",
+              confidence: 0.72,
+              evidenceBlockIds: ["section-8"],
+            },
+          ],
+        },
+      }),
+    ).toEqual([])
+  })
+
   test("materializes packet facts with deterministic sources and stable ids", async () => {
-    const rawResponse = JSON.stringify({ facts: [makeCandidate()], managementQuotes: [] })
+    const rawResponse = JSON.stringify({ facts: [makeCandidate()], narrative: [] })
 
     const [leftFact] = await Effect.runPromise(
         materializePacketFacts({
           packet: samplePacket,
-          response: { facts: [makeCandidate()], managementQuotes: [] },
+          response: { facts: [makeCandidate()], narrative: [] },
           rawResponse,
         }),
     )
     const [rightFact] = await Effect.runPromise(
         materializePacketFacts({
           packet: samplePacket,
-          response: { facts: [makeCandidate()], managementQuotes: [] },
+          response: { facts: [makeCandidate()], narrative: [] },
           rawResponse,
         }),
     )
@@ -533,11 +717,11 @@ describe("EvidenceExtractor", () => {
                 evidenceBlockIds: ["table-2", "section-999"],
               }),
             ],
-            managementQuotes: [],
+            narrative: [],
           },
           rawResponse: JSON.stringify({
             facts: [makeCandidate({ evidenceBlockIds: ["table-2", "section-999"] })],
-            managementQuotes: [],
+            narrative: [],
           }),
         }),
       ),
@@ -557,11 +741,11 @@ describe("EvidenceExtractor", () => {
                 evidenceBlockIds: ["section-1"],
               }),
             ],
-            managementQuotes: [],
+            narrative: [],
           },
           rawResponse: JSON.stringify({
             facts: [makeCandidate({ evidenceBlockIds: ["section-1"] })],
-            managementQuotes: [],
+            narrative: [],
           }),
         }),
       ),
@@ -589,7 +773,7 @@ describe("EvidenceExtractor", () => {
                 confidence: 0.93,
               }),
             ],
-            managementQuotes: [],
+            narrative: [],
           }),
           {
             prompt_tokens: 6,
@@ -628,7 +812,7 @@ describe("EvidenceExtractor", () => {
       .map((fact) => makeSnippetCandidate(fact))
     const clientLayer = makeClientLayer(() =>
       Effect.succeed([
-        makeClientResponse(JSON.stringify({ facts: packetFacts, managementQuotes: [] })),
+        makeClientResponse(JSON.stringify({ facts: packetFacts, narrative: [] })),
         {} as never,
       ]),
     )
@@ -657,7 +841,7 @@ describe("EvidenceExtractor", () => {
       .map((fact) => makeSnippetCandidate(fact))
     const clientLayer = makeClientLayer(() =>
       Effect.succeed([
-        makeClientResponse(JSON.stringify({ facts: packetFacts, managementQuotes: [] })),
+        makeClientResponse(JSON.stringify({ facts: packetFacts, narrative: [] })),
         {} as never,
       ]),
     )
@@ -741,9 +925,9 @@ describe("EvidenceExtractor", () => {
               confidence: 0.82,
             },
           ],
-          managementQuotes: [],
+          narrative: [],
         },
-        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
+        rawResponse: JSON.stringify({ facts: [], narrative: [] }),
       }),
     )
 
@@ -776,9 +960,9 @@ describe("EvidenceExtractor", () => {
               confidence: 0.81,
             }),
           ],
-          managementQuotes: [],
+          narrative: [],
         },
-        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
+        rawResponse: JSON.stringify({ facts: [], narrative: [] }),
       }),
     )
 
@@ -821,9 +1005,9 @@ describe("EvidenceExtractor", () => {
               confidence: 0.93,
             },
           ],
-          managementQuotes: [],
+          narrative: [],
         },
-        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
+        rawResponse: JSON.stringify({ facts: [], narrative: [] }),
       }),
     )
 
@@ -868,9 +1052,9 @@ describe("EvidenceExtractor", () => {
               confidence: 0.82,
             },
           ],
-          managementQuotes: [],
+          narrative: [],
         },
-        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
+        rawResponse: JSON.stringify({ facts: [], narrative: [] }),
       }),
     )
 
@@ -903,9 +1087,9 @@ describe("EvidenceExtractor", () => {
               confidence: 0.84,
             }),
           ],
-          managementQuotes: [],
+          narrative: [],
         },
-        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
+        rawResponse: JSON.stringify({ facts: [], narrative: [] }),
       }),
     )
 
@@ -938,9 +1122,9 @@ describe("EvidenceExtractor", () => {
               metricName: "Cash and cash equivalents at the end of the period",
             }),
           ],
-          managementQuotes: [],
+          narrative: [],
         },
-        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
+        rawResponse: JSON.stringify({ facts: [], narrative: [] }),
       }),
     )
 
@@ -971,9 +1155,9 @@ describe("EvidenceExtractor", () => {
               },
             }),
           ],
-          managementQuotes: [],
+          narrative: [],
         },
-        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
+        rawResponse: JSON.stringify({ facts: [], narrative: [] }),
       }),
     )
 
@@ -1003,9 +1187,9 @@ describe("EvidenceExtractor", () => {
               evidenceBlockIds: ["table-10"],
             }),
           ],
-          managementQuotes: [],
+          narrative: [],
         },
-        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
+        rawResponse: JSON.stringify({ facts: [], narrative: [] }),
       }),
     )
 
@@ -1045,9 +1229,9 @@ describe("EvidenceExtractor", () => {
               },
             }),
           ],
-          managementQuotes: [],
+          narrative: [],
         },
-        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
+        rawResponse: JSON.stringify({ facts: [], narrative: [] }),
       }),
     )
 
@@ -1081,9 +1265,9 @@ describe("EvidenceExtractor", () => {
               evidenceBlockIds: ["table-10"],
             }),
           ],
-          managementQuotes: [],
+          narrative: [],
         },
-        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
+        rawResponse: JSON.stringify({ facts: [], narrative: [] }),
       }),
     )
 
@@ -1111,9 +1295,9 @@ describe("EvidenceExtractor", () => {
               evidenceBlockIds: ["table-10"],
             }),
           ],
-          managementQuotes: [],
+          narrative: [],
         },
-        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
+        rawResponse: JSON.stringify({ facts: [], narrative: [] }),
       }),
     )
 
@@ -1172,7 +1356,7 @@ describe("EvidenceExtractor", () => {
                 },
               }),
             ],
-            managementQuotes: [],
+            narrative: [],
           }),
           {
             prompt_tokens: 4,
@@ -1194,7 +1378,7 @@ describe("EvidenceExtractor", () => {
 
     expect(result.packetId).toBe("packet:table-2")
     expect(result.facts).toEqual([])
-    expect(result.managementQuotes).toEqual([])
+    expect(result.narrative).toEqual([])
     expect(result.usedFallback).toBe(false)
     expect(result.errorMessage).toBeNull()
   })
@@ -1209,7 +1393,7 @@ describe("EvidenceExtractor", () => {
                 evidenceBlockIds: ["table-2", "section-999"],
               }),
             ],
-            managementQuotes: [],
+            narrative: [],
           }),
           {
             prompt_tokens: 5,
@@ -1231,7 +1415,7 @@ describe("EvidenceExtractor", () => {
 
     expect(result.packetId).toBe("packet:table-2")
     expect(result.facts).toEqual([])
-    expect(result.managementQuotes).toEqual([])
+    expect(result.narrative).toEqual([])
     expect(result.usedFallback).toBe(false)
     expect(result.errorMessage).toBeNull()
     expect(result.usage).toEqual({
@@ -1287,9 +1471,10 @@ describe("EvidenceExtractor", () => {
                 confidence: 0.8,
               },
             ],
-            managementQuotes: [
+            narrative: [
               {
-                quoteText: "We are entering 2026 with strong demand and healthy momentum",
+                kind: "management-quote",
+                text: "We are entering 2026 with strong demand and healthy momentum",
                 speakerName: "Jane Doe",
                 speakerRole: "Chief Executive Officer",
                 topic: "guidance",
@@ -1314,10 +1499,11 @@ describe("EvidenceExtractor", () => {
     expect(result.usedFallback).toBe(false)
     expect(result.errorMessage).toBeNull()
     expect(result.facts).toEqual([])
-    expect(result.managementQuotes).toEqual([
+    expect(result.narrative).toEqual([
       expect.objectContaining({
         packetId: "packet:section-1",
         primaryRecordId: "section-1",
+        kind: "management-quote",
         speakerName: "Jane Doe",
         speakerRole: "Chief Executive Officer",
         topic: "guidance",

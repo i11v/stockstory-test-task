@@ -92,24 +92,29 @@ export const ExtractedFactCandidate = Schema.Struct({
 
 export type ExtractedFactCandidate = typeof ExtractedFactCandidate.Type
 
-export const ManagementQuoteTopic = Schema.Literals(["guidance", "risk", "results", "strategy"])
+export const NarrativeKind = Schema.Literals(["management-quote", "guidance", "risk"])
 
-export type ManagementQuoteTopic = typeof ManagementQuoteTopic.Type
+export type NarrativeKind = typeof NarrativeKind.Type
 
-export const ManagementQuoteCandidate = Schema.Struct({
-  quoteText: Schema.String,
+export const NarrativeTopic = Schema.Literals(["guidance", "risk", "results", "strategy"])
+
+export type NarrativeTopic = typeof NarrativeTopic.Type
+
+export const NarrativeItemCandidate = Schema.Struct({
+  kind: NarrativeKind,
+  text: Schema.String,
   speakerName: Schema.NullOr(Schema.String),
   speakerRole: Schema.NullOr(Schema.String),
-  topic: Schema.NullOr(ManagementQuoteTopic),
+  topic: Schema.NullOr(NarrativeTopic),
   confidence: NonNegativeNumber,
   evidenceBlockIds: Schema.Array(Schema.String),
 })
 
-export type ManagementQuoteCandidate = typeof ManagementQuoteCandidate.Type
+export type NarrativeItemCandidate = typeof NarrativeItemCandidate.Type
 
 export const PacketExtractionResponse = Schema.Struct({
   facts: Schema.Array(ExtractedFactCandidate),
-  managementQuotes: Schema.Array(ManagementQuoteCandidate),
+  narrative: Schema.Array(NarrativeItemCandidate),
 })
 
 export type PacketExtractionResponse = typeof PacketExtractionResponse.Type
@@ -137,20 +142,21 @@ export const ExtractedFact = Schema.Struct({
 
 export type ExtractedFact = typeof ExtractedFact.Type
 
-export const ManagementQuote = Schema.Struct({
-  quoteId: Schema.String,
+export const NarrativeItem = Schema.Struct({
+  narrativeId: Schema.String,
   packetId: Schema.String,
   primaryRecordId: Schema.String,
+  kind: NarrativeKind,
   speakerName: Schema.NullOr(Schema.String),
   speakerRole: Schema.NullOr(Schema.String),
-  quoteText: Schema.String,
+  text: Schema.String,
   topic: Schema.NullOr(Schema.String),
   confidence: NonNegativeNumber,
   evidenceBlockIds: Schema.Array(Schema.String),
   sources: Schema.Array(SourceReference),
 })
 
-export type ManagementQuote = typeof ManagementQuote.Type
+export type NarrativeItem = typeof NarrativeItem.Type
 
 export const UsageMetrics = Schema.Struct({
   inputTokens: NonNegativeNumber,
@@ -163,7 +169,7 @@ export type UsageMetrics = typeof UsageMetrics.Type
 export const PacketExtractionRecord = Schema.Struct({
   packetId: Schema.String,
   facts: Schema.Array(ExtractedFact),
-  managementQuotes: Schema.Array(ManagementQuote),
+  narrative: Schema.Array(NarrativeItem),
   usage: UsageMetrics,
   usedFallback: Schema.Boolean,
   errorMessage: Schema.NullOr(Schema.String),

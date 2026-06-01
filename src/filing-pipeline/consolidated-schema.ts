@@ -2,7 +2,7 @@ import { Schema } from "effect"
 
 import { DocumentMetrics } from "./document-schema.js"
 import { FactObservation } from "./fact-observation-schema.js"
-import { ExtractedFact, FiscalPeriod, ManagementQuote, UsageMetrics } from "./fact-schema.js"
+import { ExtractedFact, FiscalPeriod, NarrativeItem, UsageMetrics } from "./fact-schema.js"
 
 export const ConsolidatedSemanticIdentity = Schema.Struct({
   conceptOntologyName: Schema.NullOr(Schema.String),
@@ -64,7 +64,7 @@ export const ConsolidatedFiling = Schema.Struct({
   company: ConsolidatedFilingCompany,
   filing: ConsolidatedFilingDescriptor,
   processing: ConsolidatedFilingProcessing,
-  managementQuotes: Schema.Array(ManagementQuote),
+  narrative: Schema.Array(NarrativeItem),
   facts: Schema.Array(ConsolidatedFact),
   conflicts: Schema.Array(FactConflict),
   candidateFacts: Schema.Array(ExtractedFact),

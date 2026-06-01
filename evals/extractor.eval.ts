@@ -52,13 +52,14 @@ type ExtractorEvalExpected = {
   readonly exactFactCount: number | null
   readonly expectedFacts: ReadonlyArray<ExpectedFactSummary>
   readonly forbiddenFacts?: ReadonlyArray<ExpectedFactSummary>
-  readonly exactQuoteCount?: number | null
-  readonly expectedQuotes?: ReadonlyArray<ExpectedQuoteSummary>
-  readonly forbiddenQuotes?: ReadonlyArray<ExpectedQuoteSummary>
+  readonly exactNarrativeCount?: number | null
+  readonly expectedNarrative?: ReadonlyArray<ExpectedNarrativeSummary>
+  readonly forbiddenNarrative?: ReadonlyArray<ExpectedNarrativeSummary>
 }
 
-type ExpectedQuoteSummary = {
-  readonly quoteText: string
+type ExpectedNarrativeSummary = {
+  readonly kind: "management-quote" | "guidance" | "risk"
+  readonly text: string
   readonly speakerName: string | null
   readonly speakerRole?: string | null
   readonly topic?: string | null
@@ -77,12 +78,12 @@ type ExtractorEvalOutput = {
   readonly usedFallback: boolean
   readonly errorMessage: string | null
   readonly facts: ReadonlyArray<ExtractorEvalFactSummary>
-  readonly managementQuotes: ReadonlyArray<ExtractorEvalQuoteSummary>
+  readonly narrative: ReadonlyArray<ExtractorEvalNarrativeSummary>
   readonly usage: UsageMetrics
 }
 
-type ExtractorEvalQuoteSummary = ExpectedQuoteSummary & {
-  readonly quoteId: string
+type ExtractorEvalNarrativeSummary = ExpectedNarrativeSummary & {
+  readonly narrativeId: string
   readonly evidenceBlockIds: ReadonlyArray<string>
   readonly sourceCount: number
 }
@@ -117,9 +118,9 @@ const extractorEvalCases: Array<{
       exactFactCount: 0,
       expectedFacts: [],
       forbiddenFacts: [],
-      exactQuoteCount: 0,
-      expectedQuotes: [],
-      forbiddenQuotes: [],
+      exactNarrativeCount: 0,
+      expectedNarrative: [],
+      forbiddenNarrative: [],
     },
   },
   {
@@ -323,24 +324,64 @@ const extractorEvalCases: Array<{
       exactFactCount: null,
       expectedFacts: [],
       forbiddenFacts: [],
-      exactQuoteCount: 2,
-      expectedQuotes: [
+      exactNarrativeCount: 2,
+      expectedNarrative: [
         {
-          quoteText:
+          kind: "management-quote",
+          text:
             "Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand",
           speakerName: "Tony Zhao",
           speakerRole: "founder, chairman and CEO of Agora, Inc",
           topic: "strategy",
         },
         {
-          quoteText:
+          kind: "management-quote",
+          text:
             "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge.",
           speakerName: "Tony Zhao",
           speakerRole: "founder, chairman and CEO of Agora, Inc",
           topic: "strategy",
         },
       ],
-      forbiddenQuotes: [],
+      forbiddenNarrative: [],
+    },
+  },
+  {
+    input: {
+      caseId: "weav-forward-looking-section-extracts-guidance-and-risk-narrative",
+      fileName: "WEAV_2025_Q4.html",
+      packetId: "packet:section-6",
+    },
+    expected: {
+      usedFallback: false,
+      exactFactCount: null,
+      expectedFacts: [],
+      forbiddenFacts: [],
+      exactNarrativeCount: null,
+      expectedNarrative: [
+        {
+          kind: "guidance",
+          text:
+            "A reconciliation of this non-GAAP financial guidance measure to a corresponding GAAP financial guidance measure is not available on a forward-looking basis because we do not provide guidance on GAAP income (loss) from operations and are not able to present the various reconciling cash and non-cash items between GAAP loss from operations and non-GAAP income (loss) from operations without unreasonable effort. In particular, stock-based compensation expense is impacted by our future hiring and retention needs, as well as the future fair market value of our common stock, all of which are difficult to predict and are subject to change.",
+          speakerName: null,
+          topic: "guidance",
+        },
+        {
+          kind: "risk",
+          text:
+            "These risks and uncertainties include risks associated with: the ability of Weave to successfully integrate our acquisition of TrueLark and to achieve expected benefits from the acquisition; our ability to attract new customers, retain existing customers and increase our customers' use of our platform; our ability to manage our growth; the impact of unfavorable economic conditions and macroeconomic uncertainties on our company; our ability to maintain and enhance our brand and increase market awareness of our company, platform and products; customer adoption of our platform and products and enhancements thereto; customer acquisition costs and sales and marketing strategies; our ability to achieve profitability in any future period; competition; our ability to enhance our platform and products, including timely introducing our voice-enabled AI Receptionist across all vertical markets; interruptions in service; and the risks described in the filings we make from time to time with the Securities and Exchange Commission ('SEC'), including the risks described under the heading 'Risk Factors' in our Quarterly Report on Form 10-Q for the quarter ended September 30, 2025, filed with the SEC on November 6, 2025, which should be read in conjunction with our financial results and forward-looking statements and is available on the SEC Filings section of the Investor Relations page of our website at investors.getweave.com.",
+          speakerName: null,
+          topic: "risk",
+        },
+      ],
+      forbiddenNarrative: [
+        {
+          kind: "guidance",
+          text: "The company will host a conference call and webcast for analysts and investors on Thursday, February 19, 2026, beginning at 4:30 p.m. EST.",
+          speakerName: null,
+          topic: "guidance",
+        },
+      ],
     },
   },
   {
@@ -441,20 +482,21 @@ const matchesExpectedFact = (
   (expectedFact.columnLabel === undefined || actualFact.columnLabel === expectedFact.columnLabel) &&
   (expectedFact.noteTopic === undefined || actualFact.noteTopic === expectedFact.noteTopic)
 
-const normalizeComparableQuoteText = (value: string): string =>
+const normalizeComparableNarrativeText = (value: string): string =>
   value
     .replace(/[–—]/g, "-")
     .replace(/\s+/g, " ")
     .trim()
 
-const matchesExpectedQuote = (
-  actualQuote: ExtractorEvalQuoteSummary,
-  expectedQuote: ExpectedQuoteSummary,
+const matchesExpectedNarrative = (
+  actualNarrative: ExtractorEvalNarrativeSummary,
+  expectedNarrative: ExpectedNarrativeSummary,
 ): boolean =>
-  normalizeComparableQuoteText(actualQuote.quoteText) === normalizeComparableQuoteText(expectedQuote.quoteText) &&
-  actualQuote.speakerName === expectedQuote.speakerName &&
-  (expectedQuote.speakerRole === undefined || actualQuote.speakerRole === expectedQuote.speakerRole) &&
-  (expectedQuote.topic === undefined || actualQuote.topic === expectedQuote.topic)
+  actualNarrative.kind === expectedNarrative.kind &&
+  normalizeComparableNarrativeText(actualNarrative.text) === normalizeComparableNarrativeText(expectedNarrative.text) &&
+  actualNarrative.speakerName === expectedNarrative.speakerName &&
+  (expectedNarrative.speakerRole === undefined || actualNarrative.speakerRole === expectedNarrative.speakerRole) &&
+  (expectedNarrative.topic === undefined || actualNarrative.topic === expectedNarrative.topic)
 
 const formatComparableValue = (value: FactValue): string => {
   switch (value.kind) {
@@ -487,14 +529,15 @@ const toFactSummary = (fact: ExtractorEvalOutput["facts"][number] | any): Extrac
   sourceCount: fact.sources.length,
 })
 
-const toQuoteSummary = (quote: any): ExtractorEvalQuoteSummary => ({
-  quoteId: quote.quoteId,
-  quoteText: quote.quoteText,
-  speakerName: quote.speakerName ?? null,
-  speakerRole: quote.speakerRole ?? null,
-  topic: quote.topic ?? null,
-  evidenceBlockIds: [...quote.evidenceBlockIds],
-  sourceCount: quote.sources.length,
+const toNarrativeSummary = (item: any): ExtractorEvalNarrativeSummary => ({
+  narrativeId: item.narrativeId,
+  kind: item.kind,
+  text: item.text,
+  speakerName: item.speakerName ?? null,
+  speakerRole: item.speakerRole ?? null,
+  topic: item.topic ?? null,
+  evidenceBlockIds: [...item.evidenceBlockIds],
+  sourceCount: item.sources.length,
 })
 
 const loadPacketIndex = async (fileName: string): Promise<Map<string, EvidencePacket>> => {
@@ -563,29 +606,29 @@ const exactFactCount = createScorer<ExtractorEvalInput, ExtractorEvalOutput, Ext
   },
 })
 
-const exactQuoteCount = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
-  name: "Quote Count Exact",
-  description: "Checks the extracted management quote count exactly.",
+const exactNarrativeCount = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
+  name: "Narrative Count Exact",
+  description: "Checks the extracted narrative item count exactly.",
   scorer: ({ expected, output }) => {
-    const exactCount = expected!.exactQuoteCount ?? null
+    const exactCount = expected!.exactNarrativeCount ?? null
 
     if (exactCount === null) {
       return {
         score: 1,
         metadata: {
           skipped: true,
-          actual: output.managementQuotes.length,
-          quoteIds: output.managementQuotes.map((quote) => quote.quoteId),
+          actual: output.narrative.length,
+          narrativeIds: output.narrative.map((item) => item.narrativeId),
         },
       }
     }
 
     return {
-      score: output.managementQuotes.length === exactCount ? 1 : 0,
+      score: output.narrative.length === exactCount ? 1 : 0,
       metadata: {
         expected: exactCount,
-        actual: output.managementQuotes.length,
-        quoteIds: output.managementQuotes.map((quote) => quote.quoteId),
+        actual: output.narrative.length,
+        narrativeIds: output.narrative.map((item) => item.narrativeId),
       },
     }
   },
@@ -636,44 +679,44 @@ const forbiddenFactsAbsent = createScorer<ExtractorEvalInput, ExtractorEvalOutpu
   },
 })
 
-const expectedQuotesPresent = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
-  name: "Expected Quotes Present",
-  description: "Checks whether the expected subset of extracted management quotes is present.",
+const expectedNarrativePresent = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
+  name: "Expected Narrative Present",
+  description: "Checks whether the expected subset of extracted narrative items is present.",
   scorer: ({ expected, output }) => {
-    const expectedQuotes = expected!.expectedQuotes ?? []
-    const matchedQuotes = expectedQuotes.filter((expectedQuote) =>
-      output.managementQuotes.some((actualQuote) => matchesExpectedQuote(actualQuote, expectedQuote)),
+    const expectedNarrative = expected!.expectedNarrative ?? []
+    const matchedNarrative = expectedNarrative.filter((expectedItem) =>
+      output.narrative.some((actualItem) => matchesExpectedNarrative(actualItem, expectedItem)),
     )
 
     return {
-      score: expectedQuotes.length === 0 ? 1 : matchedQuotes.length / expectedQuotes.length,
+      score: expectedNarrative.length === 0 ? 1 : matchedNarrative.length / expectedNarrative.length,
       metadata: {
-        expectedQuotes,
-        matchedQuotes,
-        actualQuotes: output.managementQuotes,
+        expectedNarrative,
+        matchedNarrative,
+        actualNarrative: output.narrative,
       },
     }
   },
 })
 
-const forbiddenQuotesAbsent = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
-  name: "Forbidden Quotes Absent",
-  description: "Checks whether known-bad management quotes are absent.",
+const forbiddenNarrativeAbsent = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
+  name: "Forbidden Narrative Absent",
+  description: "Checks whether known-bad narrative items are absent.",
   scorer: ({ expected, output }) => {
-    const forbiddenQuotes = expected!.forbiddenQuotes ?? []
-    const matchedForbiddenQuotes = forbiddenQuotes.filter((forbiddenQuote) =>
-      output.managementQuotes.some((actualQuote) => matchesExpectedQuote(actualQuote, forbiddenQuote)),
+    const forbiddenNarrative = expected!.forbiddenNarrative ?? []
+    const matchedForbiddenNarrative = forbiddenNarrative.filter((forbiddenItem) =>
+      output.narrative.some((actualItem) => matchesExpectedNarrative(actualItem, forbiddenItem)),
     )
 
     return {
       score:
-        forbiddenQuotes.length === 0
+        forbiddenNarrative.length === 0
           ? 1
-          : (forbiddenQuotes.length - matchedForbiddenQuotes.length) / forbiddenQuotes.length,
+          : (forbiddenNarrative.length - matchedForbiddenNarrative.length) / forbiddenNarrative.length,
       metadata: {
-        forbiddenQuotes,
-        matchedForbiddenQuotes,
-        actualQuotes: output.managementQuotes,
+        forbiddenNarrative,
+        matchedForbiddenNarrative,
+        actualNarrative: output.narrative,
       },
     }
   },
@@ -706,25 +749,25 @@ const extractorContract = createScorer<ExtractorEvalInput, ExtractorEvalOutput, 
       }
     }
 
-    const quoteIds = new Set<string>()
+    const narrativeIds = new Set<string>()
 
-    for (const quote of output.managementQuotes) {
-      if (quoteIds.has(quote.quoteId)) {
-        errors.push(`duplicate quoteId ${quote.quoteId}`)
+    for (const item of output.narrative) {
+      if (narrativeIds.has(item.narrativeId)) {
+        errors.push(`duplicate narrativeId ${item.narrativeId}`)
       }
 
-      quoteIds.add(quote.quoteId)
+      narrativeIds.add(item.narrativeId)
 
-      if (!quote.evidenceBlockIds.includes(output.primaryRecordId)) {
-        errors.push(`quote ${quote.quoteId} omitted primaryRecordId ${output.primaryRecordId}`)
+      if (!item.evidenceBlockIds.includes(output.primaryRecordId)) {
+        errors.push(`narrative item ${item.narrativeId} omitted primaryRecordId ${output.primaryRecordId}`)
       }
 
-      if (!quote.evidenceBlockIds.every((blockId) => output.blockIds.includes(blockId))) {
-        errors.push(`quote ${quote.quoteId} referenced evidence outside the packet`)
+      if (!item.evidenceBlockIds.every((blockId) => output.blockIds.includes(blockId))) {
+        errors.push(`narrative item ${item.narrativeId} referenced evidence outside the packet`)
       }
 
-      if (quote.sourceCount <= 0) {
-        errors.push(`quote ${quote.quoteId} did not derive any sources`)
+      if (item.sourceCount <= 0) {
+        errors.push(`narrative item ${item.narrativeId} did not derive any sources`)
       }
     }
 
@@ -762,7 +805,7 @@ evalite("EvidenceExtractor real packet eval", {
         usedFallback: extraction.usedFallback,
         errorMessage: extraction.errorMessage,
         facts: extraction.facts.map(toFactSummary),
-        managementQuotes: extraction.managementQuotes.map(toQuoteSummary),
+        narrative: extraction.narrative.map(toNarrativeSummary),
         usage: extraction.usage,
       } satisfies ExtractorEvalOutput
     }).pipe(Effect.provide(packetLoaderLayer), Effect.runPromise)
@@ -772,9 +815,9 @@ evalite("EvidenceExtractor real packet eval", {
     exactFactCount,
     expectedFactsPresent,
     forbiddenFactsAbsent,
-    exactQuoteCount,
-    expectedQuotesPresent,
-    forbiddenQuotesAbsent,
+    exactNarrativeCount,
+    expectedNarrativePresent,
+    forbiddenNarrativeAbsent,
     extractorContract,
   ],
 })

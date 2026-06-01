@@ -120,9 +120,10 @@ const makePipelineClientLayer = (options?: {
                   confidence: 0.9,
                 },
               ],
-              managementQuotes: [
+              narrative: [
                 {
-                  quoteText: "We are entering 2026 with strong demand and healthy momentum",
+                  kind: "management-quote",
+                  text: "We are entering 2026 with strong demand and healthy momentum",
                   speakerName: "Jane Doe",
                   speakerRole: "Chief Executive Officer",
                   topic: "guidance",
@@ -168,7 +169,7 @@ const makePipelineClientLayer = (options?: {
                   confidence: 0.97,
                 },
               ],
-              managementQuotes: [],
+              narrative: [],
             }),
             {
               prompt_tokens: 7,
@@ -182,7 +183,7 @@ const makePipelineClientLayer = (options?: {
 
       return Effect.succeed([
         makeClientResponse(
-          JSON.stringify({ facts: [], managementQuotes: [] }),
+          JSON.stringify({ facts: [], narrative: [] }),
           {
             prompt_tokens: 7,
             completion_tokens: 1,
@@ -244,10 +245,11 @@ describe("FilingPipeline", () => {
     expect(result.packetExtractions.every((packetExtraction) => packetExtraction.usedFallback === false)).toBe(true)
     expect(result.facts).toHaveLength(2)
     expect(result.observations).toHaveLength(2)
-    expect(result.managementQuotes).toEqual([
+    expect(result.narrative).toEqual([
       expect.objectContaining({
         packetId: "packet:section-1",
         primaryRecordId: "section-1",
+        kind: "management-quote",
         speakerName: "Jane Doe",
         speakerRole: "Chief Executive Officer",
         topic: "guidance",
@@ -258,7 +260,7 @@ describe("FilingPipeline", () => {
     expect(result.consolidated.filing.sourceFileName).toBe("sample.html")
     expect(result.consolidated.filing.documentTitle).toBe(null)
     expect(result.consolidated.filingId).toBe("sample")
-    expect(result.consolidated.managementQuotes).toEqual(result.managementQuotes)
+    expect(result.consolidated.narrative).toEqual(result.narrative)
     expect(result.consolidated.facts).toHaveLength(2)
     expect(result.consolidated.conflicts).toEqual([])
     expect(result.consolidated.candidateFacts).toEqual(result.facts)
@@ -302,10 +304,10 @@ describe("FilingPipeline", () => {
     )
     expect(result.facts).toEqual([])
     expect(result.observations).toEqual([])
-    expect(result.managementQuotes).toEqual([])
+    expect(result.narrative).toEqual([])
     expect(result.consolidated.facts).toEqual([])
     expect(result.consolidated.conflicts).toEqual([])
-    expect(result.consolidated.managementQuotes).toEqual(result.managementQuotes)
+    expect(result.consolidated.narrative).toEqual(result.narrative)
   })
 
   test("preserves filing-level conflicts when packet candidates disagree", async () => {
@@ -356,9 +358,10 @@ describe("FilingPipeline", () => {
                     confidence: 0.9,
                   },
                 ],
-                managementQuotes: [
+                narrative: [
                   {
-                    quoteText: "We are entering 2026 with strong demand and healthy momentum",
+                    kind: "management-quote",
+                    text: "We are entering 2026 with strong demand and healthy momentum",
                     speakerName: "Jane Doe",
                     speakerRole: "Chief Executive Officer",
                     topic: "guidance",
@@ -403,7 +406,7 @@ describe("FilingPipeline", () => {
                     confidence: 0.97,
                   },
                 ],
-                managementQuotes: [],
+                narrative: [],
               }),
             ),
             {} as never,
@@ -411,7 +414,7 @@ describe("FilingPipeline", () => {
         }
 
         return Effect.succeed([
-          makeClientResponse(JSON.stringify({ facts: [], managementQuotes: [] })),
+          makeClientResponse(JSON.stringify({ facts: [], narrative: [] })),
           {} as never,
         ])
       }
@@ -432,9 +435,9 @@ describe("FilingPipeline", () => {
 
     expect(result.facts).toHaveLength(2)
     expect(result.observations).toHaveLength(2)
-    expect(result.managementQuotes).toHaveLength(1)
+    expect(result.narrative).toHaveLength(1)
     expect(result.consolidated.filingId).toBe("WEAV:2025:Q4")
-    expect(result.consolidated.managementQuotes).toEqual(result.managementQuotes)
+    expect(result.consolidated.narrative).toEqual(result.narrative)
     expect(result.consolidated.facts).toEqual([])
     expect(result.consolidated.conflicts).toHaveLength(1)
     expect(result.consolidated.conflicts[0]?.semanticIdentity.conceptId).toBe("revenue")

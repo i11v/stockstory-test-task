@@ -7,7 +7,7 @@ import { toFactObservations } from "../fact-observation-schema.js"
 import { FilingReview, buildFilingReview } from "../filing-review.js"
 import type { SemanticDocument } from "../document-schema.js"
 import type { EvidencePacket } from "../evidence-reconciler.js"
-import type { ExtractedFact, ManagementQuote, PacketExtractionRecord, SourceReference } from "../fact-schema.js"
+import type { ExtractedFact, NarrativeItem, PacketExtractionRecord, SourceReference } from "../fact-schema.js"
 import type { PipelineSuccessBase } from "../pipeline-schema.js"
 
 const emptyLineage = {
@@ -82,7 +82,7 @@ const makePacket = (input: {
 const makeExtraction = (packetId: string): PacketExtractionRecord => ({
   packetId,
   facts: [],
-  managementQuotes: [],
+  narrative: [],
   usage: {
     inputTokens: 0,
     outputTokens: 0,
@@ -151,7 +151,7 @@ const makeFact = (input: {
 const makePipelineInput = (input: {
   readonly facts: ReadonlyArray<ExtractedFact>
   readonly evidencePackets: ReadonlyArray<EvidencePacket>
-  readonly managementQuotes?: ReadonlyArray<ManagementQuote>
+  readonly narrative?: ReadonlyArray<NarrativeItem>
 }): PipelineSuccessBase => ({
   type: "success",
   fileName: "WEAV_2025_Q4.html",
@@ -170,7 +170,7 @@ const makePipelineInput = (input: {
   packetExtractions: input.evidencePackets.map((packet) => makeExtraction(packet.packetId)),
   facts: [...input.facts],
   observations: toFactObservations(input.facts),
-  managementQuotes: [...(input.managementQuotes ?? [])],
+  narrative: [...(input.narrative ?? [])],
   usage: {
     inputTokens: 0,
     outputTokens: 0,
@@ -213,7 +213,7 @@ describe("filing review", () => {
     )
     const review = buildFilingReview(consolidated)
 
-    expect(review.managementQuotes).toEqual([])
+    expect(review.narrative).toEqual([])
     expect(review.acceptedFacts).toHaveLength(1)
     expect(review.acceptedFacts[0]?.observation).toMatchObject({
       observationId: "fact:table",
@@ -275,7 +275,7 @@ describe("filing review", () => {
 
     const review = buildFilingReview(consolidated)
 
-    expect(review.managementQuotes).toEqual([])
+    expect(review.narrative).toEqual([])
     expect(review.conflicts).toHaveLength(1)
     expect(review.conflicts[0]?.candidates).toEqual([
       {
@@ -325,14 +325,15 @@ describe("filing review", () => {
     ])
   })
 
-  test("includes management quotes in review output", async () => {
-    const quote: ManagementQuote = {
-      quoteId: "quote:ceo-1",
+  test("includes narrative items in review output", async () => {
+    const narrativeItem: NarrativeItem = {
+      narrativeId: "narrative:ceo-1",
       packetId: "packet:section-1",
       primaryRecordId: "section-1",
+      kind: "management-quote",
       speakerName: "Jane Doe",
       speakerRole: "Chief Executive Officer",
-      quoteText: "We are entering 2026 with strong demand and healthy momentum.",
+      text: "We are entering 2026 with strong demand and healthy momentum.",
       topic: "guidance",
       confidence: 0.93,
       evidenceBlockIds: ["section-1"],
@@ -342,15 +343,16 @@ describe("filing review", () => {
       makePipelineInput({
         facts: [],
         evidencePackets: [makePacket({ packetId: "packet:section-1", primaryRecordId: "section-1", primaryKind: "section" })],
-        managementQuotes: [quote],
+        narrative: [narrativeItem],
       }),
     )
     const review = buildFilingReview(consolidated)
 
-    expect(review.managementQuotes).toEqual([
+    expect(review.narrative).toEqual([
       {
-        quoteId: "quote:ceo-1",
-        quoteText: "We are entering 2026 with strong demand and healthy momentum.",
+        narrativeId: "narrative:ceo-1",
+        kind: "management-quote",
+        text: "We are entering 2026 with strong demand and healthy momentum.",
         speakerName: "Jane Doe",
         speakerRole: "Chief Executive Officer",
         topic: "guidance",

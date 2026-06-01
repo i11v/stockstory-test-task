@@ -3,7 +3,7 @@ import type { ConsolidatedFiling } from "./consolidated-schema.js"
 import type { BlockClassificationRecord } from "./evidence-classifier.js"
 import type { EvidencePacket } from "./evidence-reconciler.js"
 import type { FactObservation } from "./fact-observation-schema.js"
-import type { ExtractedFact, ManagementQuote, PacketExtractionRecord, UsageMetrics } from "./fact-schema.js"
+import type { ExtractedFact, NarrativeItem, PacketExtractionRecord, UsageMetrics } from "./fact-schema.js"
 
 export type PipelineInput = {
   readonly fileName: string
@@ -20,7 +20,7 @@ export type PipelineSuccessBase = {
   readonly packetExtractions: ReadonlyArray<PacketExtractionRecord>
   readonly facts: ReadonlyArray<ExtractedFact>
   readonly observations: ReadonlyArray<FactObservation>
-  readonly managementQuotes: ReadonlyArray<ManagementQuote>
+  readonly narrative: ReadonlyArray<NarrativeItem>
   readonly usage: UsageMetrics
 }
 
@@ -45,7 +45,7 @@ export const makePipelineSuccess = (input: {
   readonly packetExtractions: ReadonlyArray<PacketExtractionRecord>
   readonly facts: ReadonlyArray<ExtractedFact>
   readonly observations: ReadonlyArray<FactObservation>
-  readonly managementQuotes: ReadonlyArray<ManagementQuote>
+  readonly narrative: ReadonlyArray<NarrativeItem>
   readonly usage: UsageMetrics
   readonly consolidated: ConsolidatedFiling
 }): PipelineSuccess => ({
@@ -58,7 +58,7 @@ export const makePipelineSuccess = (input: {
   packetExtractions: [...input.packetExtractions],
   facts: [...input.facts],
   observations: [...input.observations],
-  managementQuotes: [...input.managementQuotes],
+  narrative: [...input.narrative],
   usage: input.usage,
   consolidated: input.consolidated,
 })

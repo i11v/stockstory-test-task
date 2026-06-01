@@ -66,7 +66,7 @@ export const filingPipelineLayer: Layer.Layer<
         const packetExtractions = yield* evidenceExtractor.extractPackets(evidencePackets)
         const facts = packetExtractions.flatMap((packetExtraction) => packetExtraction.facts)
         const observations = toFactObservations(facts)
-        const managementQuotes = packetExtractions.flatMap((packetExtraction) => packetExtraction.managementQuotes)
+        const narrative = packetExtractions.flatMap((packetExtraction) => packetExtraction.narrative)
         const usage = sumUsageMetrics([
           ...blockClassifications.map((classification) => classification.usage),
           ...packetExtractions.map((packetExtraction) => packetExtraction.usage),
@@ -86,7 +86,7 @@ export const filingPipelineLayer: Layer.Layer<
           packetExtractions,
           facts,
           observations,
-          managementQuotes,
+          narrative,
           usage,
         }
         const consolidated = yield* filingConsolidator.consolidate(draftResult)
@@ -100,7 +100,7 @@ export const filingPipelineLayer: Layer.Layer<
           packetExtractions,
           facts,
           observations,
-          managementQuotes,
+          narrative,
           usage,
           consolidated,
         })

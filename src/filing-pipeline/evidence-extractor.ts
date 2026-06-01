@@ -22,8 +22,8 @@ import {
   type ExtractedFact,
   type ExtractedFactCandidate,
   ExtractedFactCandidate as ExtractedFactCandidateSchema,
-  type ManagementQuote,
-  ManagementQuoteCandidate as ManagementQuoteCandidateSchema,
+  type NarrativeItem,
+  NarrativeItemCandidate as NarrativeItemCandidateSchema,
   type PacketExtractionRecord,
   PacketExtractionResponse,
   type SourceReference,
@@ -62,7 +62,7 @@ export type ExtractorInputPacket = typeof ExtractorInputPacket.Type
 
 export type PacketExtractionWithUsage = {
   readonly facts: ReadonlyArray<ExtractedFact>
-  readonly managementQuotes: ReadonlyArray<ManagementQuote>
+  readonly narrative: ReadonlyArray<NarrativeItem>
   readonly usageEvents: ReadonlyArray<LlmUsageEvent>
 }
 
@@ -133,7 +133,7 @@ const extractorPromptExamples = [
           confidence: 0.98,
         },
       ],
-      managementQuotes: [],
+      narrative: [],
     } satisfies typeof PacketExtractionResponse.Type,
   },
   {
@@ -209,7 +209,7 @@ const extractorPromptExamples = [
           confidence: 0.95,
         },
       ],
-      managementQuotes: [],
+      narrative: [],
     } satisfies typeof PacketExtractionResponse.Type,
   },
   {
@@ -433,7 +433,7 @@ const extractorPromptExamples = [
           confidence: 0.98,
         },
       ],
-      managementQuotes: [],
+      narrative: [],
     } satisfies typeof PacketExtractionResponse.Type,
   },
   {
@@ -482,7 +482,77 @@ const extractorPromptExamples = [
           confidence: 0.93,
         },
       ],
-      managementQuotes: [],
+      narrative: [],
+    } satisfies typeof PacketExtractionResponse.Type,
+  },
+  {
+    label: "section-guidance-commentary",
+    input: {
+      packetId: "packet:section-6",
+      primaryRecordId: "section-6",
+      primaryKind: "section",
+      usedFallback: false,
+      blocks: [
+        {
+          recordId: "section-6",
+          kind: "section",
+          role: "primary",
+          text:
+            "Non-GAAP income (loss) from operations excludes estimates for, among other things, stock-based compensation expense, acquisition transaction costs, and amortization of acquisition-related intangible assets. A reconciliation of this non-GAAP financial guidance measure to a corresponding GAAP financial guidance measure is not available on a forward-looking basis because we do not provide guidance on GAAP income (loss) from operations and are not able to present the various reconciling cash and non-cash items between GAAP loss from operations and non-GAAP income (loss) from operations without unreasonable effort. In particular, stock-based compensation expense is impacted by our future hiring and retention needs, as well as the future fair market value of our common stock, all of which are difficult to predict and are subject to change.",
+          markupHtml:
+            "<p>Non-GAAP income (loss) from operations excludes estimates for, among other things, stock-based compensation expense, acquisition transaction costs, and amortization of acquisition-related intangible assets. A reconciliation of this non-GAAP financial guidance measure to a corresponding GAAP financial guidance measure is not available on a forward-looking basis because we do not provide guidance on GAAP income (loss) from operations and are not able to present the various reconciling cash and non-cash items between GAAP loss from operations and non-GAAP income (loss) from operations without unreasonable effort. In particular, stock-based compensation expense is impacted by our future hiring and retention needs, as well as the future fair market value of our common stock, all of which are difficult to predict and are subject to change.</p>",
+        },
+      ],
+    } satisfies ExtractorInputPacket,
+    output: {
+      facts: [],
+      narrative: [
+        {
+          kind: "guidance",
+          text:
+            "A reconciliation of this non-GAAP financial guidance measure to a corresponding GAAP financial guidance measure is not available on a forward-looking basis because we do not provide guidance on GAAP income (loss) from operations and are not able to present the various reconciling cash and non-cash items between GAAP loss from operations and non-GAAP income (loss) from operations without unreasonable effort. In particular, stock-based compensation expense is impacted by our future hiring and retention needs, as well as the future fair market value of our common stock, all of which are difficult to predict and are subject to change.",
+          speakerName: null,
+          speakerRole: null,
+          topic: "guidance",
+          confidence: 0.9,
+          evidenceBlockIds: ["section-6"],
+        },
+      ],
+    } satisfies typeof PacketExtractionResponse.Type,
+  },
+  {
+    label: "section-risk-factor-prose",
+    input: {
+      packetId: "packet:section-7",
+      primaryRecordId: "section-7",
+      primaryKind: "section",
+      usedFallback: false,
+      blocks: [
+        {
+          recordId: "section-7",
+          kind: "section",
+          role: "primary",
+          text:
+            "These forward-looking statements involve risks and uncertainties. These risks and uncertainties include risks associated with: the ability of Weave to successfully integrate our acquisition of TrueLark and to achieve expected benefits from the acquisition; our ability to attract new customers, retain existing customers and increase our customers' use of our platform; our ability to manage our growth; the impact of unfavorable economic conditions and macroeconomic uncertainties on our company; and our ability to achieve profitability in any future period.",
+          markupHtml:
+            "<p>These forward-looking statements involve risks and uncertainties. These risks and uncertainties include risks associated with: the ability of Weave to successfully integrate our acquisition of TrueLark and to achieve expected benefits from the acquisition; our ability to attract new customers, retain existing customers and increase our customers' use of our platform; our ability to manage our growth; the impact of unfavorable economic conditions and macroeconomic uncertainties on our company; and our ability to achieve profitability in any future period.</p>",
+        },
+      ],
+    } satisfies ExtractorInputPacket,
+    output: {
+      facts: [],
+      narrative: [
+        {
+          kind: "risk",
+          text:
+            "These risks and uncertainties include risks associated with: the ability of Weave to successfully integrate our acquisition of TrueLark and to achieve expected benefits from the acquisition; our ability to attract new customers, retain existing customers and increase our customers' use of our platform; our ability to manage our growth; the impact of unfavorable economic conditions and macroeconomic uncertainties on our company; and our ability to achieve profitability in any future period.",
+          speakerName: null,
+          speakerRole: null,
+          topic: "risk",
+          confidence: 0.9,
+          evidenceBlockIds: ["section-7"],
+        },
+      ],
     } satisfies typeof PacketExtractionResponse.Type,
   },
   {
@@ -511,7 +581,7 @@ const extractorPromptExamples = [
     } satisfies ExtractorInputPacket,
     output: {
       facts: [],
-      managementQuotes: [],
+      narrative: [],
     } satisfies typeof PacketExtractionResponse.Type,
   },
   {
@@ -535,9 +605,10 @@ const extractorPromptExamples = [
     } satisfies ExtractorInputPacket,
     output: {
       facts: [],
-      managementQuotes: [
+      narrative: [
         {
-          quoteText:
+          kind: "management-quote",
+          text:
             "Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand",
           speakerName: "Tony Zhao",
           speakerRole: "founder, chairman and CEO of Agora, Inc",
@@ -546,7 +617,8 @@ const extractorPromptExamples = [
           evidenceBlockIds: ["section-3"],
         },
         {
-          quoteText:
+          kind: "management-quote",
+          text:
             "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge.",
           speakerName: "Tony Zhao",
           speakerRole: "founder, chairman and CEO of Agora, Inc",
@@ -564,11 +636,11 @@ const managementRolePattern =
 
 const extractorSystemPrompt = [
   "You extract structured financial facts from one evidence packet.",
-  'Return JSON only with exactly this shape: {"facts": [...], "managementQuotes": [...]}',
+  'Return JSON only with exactly this shape: {"facts": [...], "narrative": [...]}',
   "Each fact must use only evidence from the provided packet.",
   "Every fact must include the packet primaryRecordId in evidenceBlockIds.",
   "Use packet block ids only. Do not output xpaths, source offsets, or invented citations.",
-  "Return facts: [] when the packet does not directly support a structured fact, and return managementQuotes: [] when the packet contains no qualifying management quotes.",
+  "Return facts: [] when the packet does not directly support a structured fact, and return narrative: [] when the packet contains no qualifying prose outputs.",
   "Use stable canonical factType names. For guidance on income from operations, use income-from-operations-guidance. For cash and cash equivalents at the end of the period, use cash-and-cash-equivalents-end-of-period.",
   "Do not infer missing currencies, units, periods, or values that are not explicit in the packet.",
   "For value.scale, use only ones, thousands, millions, billions, or null. If the packet does not explicitly state one of those scales, return null.",
@@ -583,18 +655,24 @@ const extractorSystemPrompt = [
   "Support and context blocks may qualify a fact, but they cannot replace the primary evidence.",
   "Do not emit the same fact twice with different evidence permutations.",
   "Keep metric labels local when taxonomy is uncertain.",
-  "Management quotes must be direct quoted statements copied exactly from the packet except remove surrounding quote marks.",
-  "Only emit managementQuotes attributable to management or executive leadership such as CEO, CFO, president, founder, chairman, chief officers, or similar executive roles.",
+  "Narrative items capture prose-derived outputs such as management quotes, guidance commentary, or risk statements.",
+  "For narrative.kind, use only management-quote, guidance, or risk.",
+  "Management-quote narrative items must be direct quoted statements copied exactly from the packet except remove surrounding quote marks.",
+  "Guidance and risk narrative items must be direct contiguous prose spans copied exactly from the packet. Do not paraphrase or summarize.",
+  "Only emit management-quote narrative items attributable to management or executive leadership such as CEO, CFO, president, founder, chairman, chief officers, or similar executive roles.",
+  "Use guidance narrative items for substantive forward-looking commentary that is not already just a structured metric, such as qualitative outlook, assumptions, limitations, or reconciliation caveats tied to guidance.",
+  "Use risk narrative items for substantive company-specific uncertainties or risk factors that could materially affect results.",
+  "Do not emit generic safe-harbor boilerplate, lists of trigger words for forward-looking statements, SEC filing references, webcast logistics, or investor/media contact details as narrative items.",
   "Do not emit quotes from investor relations, media contacts, customers, analysts, or unattributed marketing copy.",
   "When one speaker is explicitly attributed and immediately continues across adjacent quoted spans in the same paragraph, attribute each quoted span to that same speaker.",
-  "For managementQuotes.topic, use only guidance, risk, results, strategy, or null.",
-  "Every management quote must include the packet primaryRecordId in evidenceBlockIds.",
-  "Confidence must be a number between 0 and 1 for both facts and managementQuotes.",
+  "For narrative.topic, use only guidance, risk, results, strategy, or null.",
+  "Every narrative item must include the packet primaryRecordId in evidenceBlockIds.",
+  "Confidence must be a number between 0 and 1 for both facts and narrative.",
 ].join("\n")
 
 const PacketExtractionResponseEnvelope = Schema.Struct({
   facts: Schema.Array(Schema.Unknown),
-  managementQuotes: Schema.Array(Schema.Unknown),
+  narrative: Schema.Array(Schema.Unknown),
 })
 
 type PacketExtractionResponseEnvelope = typeof PacketExtractionResponseEnvelope.Type
@@ -604,7 +682,7 @@ const decodePacketExtractionResponseEnvelope = Schema.decodeUnknownEffect(
 )
 
 const decodeExtractedFactCandidate = Schema.decodeUnknownOption(ExtractedFactCandidateSchema)
-const decodeManagementQuoteCandidate = Schema.decodeUnknownOption(ManagementQuoteCandidateSchema)
+const decodeNarrativeItemCandidate = Schema.decodeUnknownOption(NarrativeItemCandidateSchema)
 
 const formatPromptExamples = (): string =>
   extractorPromptExamples
@@ -683,7 +761,7 @@ const normalizeQuotePresentationText = (value: string): string =>
     .replace(/\s+/g, " ")
     .trim()
 
-const canonicalizeQuoteOptionalString = (value: string | null): string | null => {
+const canonicalizeNarrativeOptionalString = (value: string | null): string | null => {
   if (value === null) {
     return null
   }
@@ -693,7 +771,7 @@ const canonicalizeQuoteOptionalString = (value: string | null): string | null =>
   return trimmed.length > 0 ? trimmed : null
 }
 
-const canonicalizeQuoteText = (value: string): string | null => {
+const canonicalizeNarrativeText = (value: string): string | null => {
   const trimmed = normalizeQuotePresentationText(value).replace(/^["']+|["']+$/g, "").replace(/[\s,;:]+$/g, "")
 
   return trimmed.length > 0 ? trimmed : null
@@ -1425,34 +1503,38 @@ export const deriveFactId = (input: {
   readonly candidate: ExtractedFactCandidate
 }): string => `fact:${createHash("sha256").update(buildFactSignature(input)).digest("hex")}`
 
-const buildQuoteSignature = (input: {
+const buildNarrativeSignature = (input: {
   readonly packetId: string
   readonly primaryRecordId: string
-  readonly quoteText: string
+  readonly kind: NarrativeItem["kind"]
+  readonly text: string
   readonly speakerName: string | null
   readonly speakerRole: string | null
 }): string =>
   JSON.stringify({
     packetId: input.packetId,
     primaryRecordId: input.primaryRecordId,
-    quoteText: normalizeComparableText(input.quoteText),
+    kind: input.kind,
+    text: normalizeComparableText(input.text),
     speakerName: input.speakerName === null ? null : normalizeComparableText(input.speakerName),
     speakerRole: input.speakerRole === null ? null : normalizeComparableText(input.speakerRole),
   })
 
-export const deriveManagementQuoteId = (input: {
+export const deriveNarrativeItemId = (input: {
   readonly packetId: string
   readonly primaryRecordId: string
-  readonly quoteText: string
+  readonly kind: NarrativeItem["kind"]
+  readonly text: string
   readonly speakerName: string | null
   readonly speakerRole: string | null
-}): string => `quote:${createHash("sha256").update(buildQuoteSignature(input)).digest("hex")}`
+}): string => `narrative:${createHash("sha256").update(buildNarrativeSignature(input)).digest("hex")}`
 
-const buildQuoteGroupingKey = (quote: Pick<ManagementQuote, "quoteText" | "speakerName" | "speakerRole">): string =>
+const buildNarrativeGroupingKey = (item: Pick<NarrativeItem, "kind" | "text" | "speakerName" | "speakerRole">): string =>
   JSON.stringify({
-    quoteText: normalizeComparableText(quote.quoteText),
-    speakerName: quote.speakerName === null ? null : normalizeComparableText(quote.speakerName),
-    speakerRole: quote.speakerRole === null ? null : normalizeComparableText(quote.speakerRole),
+    kind: item.kind,
+    text: normalizeComparableText(item.text),
+    speakerName: item.speakerName === null ? null : normalizeComparableText(item.speakerName),
+    speakerRole: item.speakerRole === null ? null : normalizeComparableText(item.speakerRole),
   })
 
 const getEarliestEvidenceBlockIndex = (packet: EvidencePacket, evidenceBlockIds: ReadonlyArray<string>): number => {
@@ -1681,10 +1763,53 @@ const materializePacketFactsLenient = Effect.fn("materializePacketFactsLenient")
 const isManagementRole = (speakerRole: string | null): boolean =>
   speakerRole !== null && managementRolePattern.test(speakerRole) && !/investor relations/i.test(speakerRole)
 
-const getEarliestQuoteOffset = (quote: ManagementQuote): number => {
+const normalizeNarrativeComparisonText = (value: string): string =>
+  normalizeComparableText(value)
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+
+const narrativeContactOrLogisticsPattern =
+  /\b(conference call|webcast|webcast replay|replay of the conference call|investor relations page|investor relations|media contact|press contact|for more information|available at|www\.sec\.gov|mailto:|@[^\s]+\.[a-z]{2,}|phone|fax)\b/i
+
+const genericSafeHarborPattern =
+  /\b(this (press release|release|news release).{0,120}forward-looking statements|words such as|speak only as of the date|except as required by law|does not undertake any obligation to update|do not place undue reliance|which are available on the sec's website|risk factors? therein)\b/i
+
+const substantiveGuidancePattern =
+  /\b(guidance measure|not available on a forward-looking basis|without unreasonable effort|future hiring and retention needs|difficult to predict|future gaap financial results|current estimates of|full year \d{4} revenue|non-gaap income|outlook)\b/i
+
+const substantiveRiskPattern =
+  /\b(risks and uncertainties include|factors that could cause|could differ materially|including risks associated with|ability to|macroeconomic uncertainties|competition|profitability|cybersecurity|tariffs|trade wars|supply chain|acquisition)\b/i
+
+const isBoilerplateNarrativeItem = (input: {
+  readonly kind: NarrativeItem["kind"]
+  readonly text: string
+}): boolean => {
+  const normalizedText = normalizeNarrativeComparisonText(input.text)
+  const hasSubstantiveGuidance = substantiveGuidancePattern.test(normalizedText)
+  const hasSubstantiveRisk = substantiveRiskPattern.test(normalizedText)
+
+  if (
+    narrativeContactOrLogisticsPattern.test(normalizedText) &&
+    !((input.kind === "guidance" && hasSubstantiveGuidance) || (input.kind === "risk" && hasSubstantiveRisk))
+  ) {
+    return true
+  }
+
+  if (input.kind === "guidance") {
+    return /\bforward-looking statements\b/i.test(normalizedText) && !hasSubstantiveGuidance
+  }
+
+  if (input.kind === "risk") {
+    return genericSafeHarborPattern.test(normalizedText) && !hasSubstantiveRisk
+  }
+
+  return false
+}
+
+const getEarliestNarrativeOffset = (item: NarrativeItem): number => {
   let earliest = Number.POSITIVE_INFINITY
 
-  for (const source of quote.sources) {
+  for (const source of item.sources) {
     if (source.type === "offset-range") {
       earliest = Math.min(earliest, source.startOffset)
     }
@@ -1693,40 +1818,50 @@ const getEarliestQuoteOffset = (quote: ManagementQuote): number => {
   return earliest
 }
 
-const compareManagementQuotes = (left: ManagementQuote, right: ManagementQuote): number => {
-  const leftOffset = getEarliestQuoteOffset(left)
-  const rightOffset = getEarliestQuoteOffset(right)
+const compareNarrativeItems = (left: NarrativeItem, right: NarrativeItem): number => {
+  const leftOffset = getEarliestNarrativeOffset(left)
+  const rightOffset = getEarliestNarrativeOffset(right)
 
   if (leftOffset !== rightOffset) {
     return leftOffset - rightOffset
   }
 
-  return left.quoteId.localeCompare(right.quoteId)
+  return left.narrativeId.localeCompare(right.narrativeId)
 }
 
-export const materializeManagementQuotes = (input: {
+export const materializeNarrativeItems = (input: {
   readonly packet: EvidencePacket
   readonly response: {
     readonly facts?: ReadonlyArray<unknown>
-    readonly managementQuotes: ReadonlyArray<unknown>
+    readonly narrative: ReadonlyArray<unknown>
   }
-}): ReadonlyArray<ManagementQuote> => {
+}): ReadonlyArray<NarrativeItem> => {
   const validBlockIds = new Set(input.packet.blocks.map((block) => block.recordId))
-  const deduped = new Map<string, ManagementQuote>()
+  const deduped = new Map<string, NarrativeItem>()
 
-  for (const candidate of input.response.managementQuotes) {
-    const decodedCandidate = decodeManagementQuoteCandidate(candidate)
+  for (const candidate of input.response.narrative) {
+    const decodedCandidate = decodeNarrativeItemCandidate(candidate)
 
     if (decodedCandidate._tag === "None") {
       continue
     }
 
     const candidateValue = decodedCandidate.value
-    const quoteText = canonicalizeQuoteText(candidateValue.quoteText)
-    const speakerName = canonicalizeQuoteOptionalString(candidateValue.speakerName)
-    const speakerRole = canonicalizeQuoteOptionalString(candidateValue.speakerRole)
+    const text = canonicalizeNarrativeText(candidateValue.text)
+    const speakerName =
+      candidateValue.kind === "management-quote" ? canonicalizeNarrativeOptionalString(candidateValue.speakerName) : null
+    const speakerRole =
+      candidateValue.kind === "management-quote" ? canonicalizeNarrativeOptionalString(candidateValue.speakerRole) : null
 
-    if (quoteText === null || speakerRole === null || !isManagementRole(speakerRole)) {
+    if (text === null) {
+      continue
+    }
+
+    if (candidateValue.kind !== "management-quote" && isBoilerplateNarrativeItem({ kind: candidateValue.kind, text })) {
+      continue
+    }
+
+    if (candidateValue.kind === "management-quote" && (speakerRole === null || !isManagementRole(speakerRole))) {
       continue
     }
 
@@ -1739,33 +1874,35 @@ export const materializeManagementQuotes = (input: {
     }
 
     const materializedEvidenceBlockIds = [...evidenceBlockIds].sort((left, right) => left.localeCompare(right))
-    const quote = {
-      quoteId: deriveManagementQuoteId({
+    const item = {
+      narrativeId: deriveNarrativeItemId({
         packetId: input.packet.packetId,
         primaryRecordId: input.packet.primaryRecordId,
-        quoteText,
+        kind: candidateValue.kind,
+        text,
         speakerName,
         speakerRole,
       }),
       packetId: input.packet.packetId,
       primaryRecordId: input.packet.primaryRecordId,
+      kind: candidateValue.kind,
       speakerName,
       speakerRole,
-      quoteText,
+      text,
       topic: candidateValue.topic ?? null,
       confidence: Math.max(0, Math.min(1, candidateValue.confidence)),
       evidenceBlockIds: materializedEvidenceBlockIds,
       sources: deriveSources(input.packet, materializedEvidenceBlockIds),
-    } satisfies ManagementQuote
+    } satisfies NarrativeItem
 
-    const groupingKey = buildQuoteGroupingKey(quote)
+    const groupingKey = buildNarrativeGroupingKey(item)
 
     if (!deduped.has(groupingKey)) {
-      deduped.set(groupingKey, quote)
+      deduped.set(groupingKey, item)
     }
   }
 
-  return [...deduped.values()].sort(compareManagementQuotes)
+  return [...deduped.values()].sort(compareNarrativeItems)
 }
 
 const extractPacketResponseText = (input: {
@@ -1825,7 +1962,7 @@ const makeFallbackPacketExtractionRecord = (input: {
 }): PacketExtractionRecord => ({
   packetId: input.packet.packetId,
   facts: [],
-  managementQuotes: [],
+  narrative: [],
   usage: sumLlmUsageEvents(input.usageEvents),
   usedFallback: true,
   errorMessage: input.errorMessage,
@@ -1913,7 +2050,7 @@ const makeEvidenceExtractorService = (input: {
               }).pipe(
                 Effect.map((facts) => ({
                   facts,
-                  managementQuotes: materializeManagementQuotes({
+                  narrative: materializeNarrativeItems({
                     packet,
                     response,
                   }),
@@ -1935,7 +2072,7 @@ const makeEvidenceExtractorService = (input: {
           extractOnce(packet).pipe(
             Effect.map((extraction) => ({
               facts: extraction.facts,
-              managementQuotes: extraction.managementQuotes,
+              narrative: extraction.narrative,
               usageEvents: appendUsageEvents(accumulatedUsageEvents, extraction.usageEvents),
             })),
             Effect.catch((error) => {
@@ -1960,7 +2097,7 @@ const makeEvidenceExtractorService = (input: {
             ({
               packetId: packet.packetId,
               facts: extraction.facts,
-              managementQuotes: extraction.managementQuotes,
+              narrative: extraction.narrative,
               usage: sumLlmUsageEvents(extraction.usageEvents),
               usedFallback: false,
               errorMessage: null,

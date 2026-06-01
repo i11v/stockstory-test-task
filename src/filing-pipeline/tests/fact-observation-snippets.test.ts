@@ -62,7 +62,7 @@ const makePipelineInput = (fixture: SnippetFixture): PipelineSuccessBase => {
     packetExtractions: fixture.packets.map((packet) => makeSnippetExtraction(packet.packetId)),
     facts,
     observations: toFactObservations(facts),
-    managementQuotes: [],
+    narrative: [],
     usage: {
       inputTokens: 0,
       outputTokens: 0,

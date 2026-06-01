@@ -11,7 +11,7 @@ import { toFactObservation, toFactObservations } from "../fact-observation-schem
 import { resolveFactSemanticMapping } from "../fact-semantic-mapping.js"
 import type { SemanticDocument } from "../document-schema.js"
 import type { EvidencePacket } from "../evidence-reconciler.js"
-import type { ExtractedFact, ManagementQuote, PacketExtractionRecord, SourceReference } from "../fact-schema.js"
+import type { ExtractedFact, NarrativeItem, PacketExtractionRecord, SourceReference } from "../fact-schema.js"
 import type { PipelineSuccessBase } from "../pipeline-schema.js"
 
 const emptyLineage = {
@@ -87,7 +87,7 @@ const makePacket = (input: {
 const makeExtraction = (packetId: string, usedFallback = false): PacketExtractionRecord => ({
   packetId,
   facts: [],
-  managementQuotes: [],
+  narrative: [],
   usage: {
     inputTokens: 0,
     outputTokens: 0,
@@ -164,7 +164,7 @@ const makePipelineInput = (input: {
   readonly evidencePackets?: ReadonlyArray<EvidencePacket>
   readonly packetExtractions?: ReadonlyArray<PacketExtractionRecord>
   readonly observations?: PipelineSuccessBase["observations"]
-  readonly managementQuotes?: ReadonlyArray<ManagementQuote>
+  readonly narrative?: ReadonlyArray<NarrativeItem>
 }): PipelineSuccessBase => ({
   type: "success",
   fileName: input.fileName ?? "WEAV_2025_Q4.html",
@@ -183,7 +183,7 @@ const makePipelineInput = (input: {
   packetExtractions: [...(input.packetExtractions ?? [])],
   facts: [...input.facts],
   observations: [...(input.observations ?? toFactObservations(input.facts))],
-  managementQuotes: [...(input.managementQuotes ?? [])],
+  narrative: [...(input.narrative ?? [])],
   usage: {
     inputTokens: 0,
     outputTokens: 0,
@@ -250,7 +250,7 @@ describe("FilingConsolidator", () => {
 
     expect(consolidated.facts).toHaveLength(1)
     expect(consolidated.conflicts).toEqual([])
-    expect(consolidated.managementQuotes).toEqual([])
+    expect(consolidated.narrative).toEqual([])
     expect(consolidated.facts[0]).toEqual({
       factKey: deriveFactKey(leftFact),
       semanticIdentity: {
@@ -314,26 +314,28 @@ describe("FilingConsolidator", () => {
     })
   })
 
-  test("dedupes repeated management quotes and merges provenance", () => {
-    const firstQuote: ManagementQuote = {
-      quoteId: "quote:a",
+  test("dedupes repeated narrative items and merges provenance", () => {
+    const firstNarrative: NarrativeItem = {
+      narrativeId: "narrative:a",
       packetId: "packet:section-1",
       primaryRecordId: "section-1",
+      kind: "management-quote",
       speakerName: "Jane Doe",
       speakerRole: "Chief Executive Officer",
-      quoteText: "We are entering 2026 with strong demand and healthy momentum.",
+      text: "We are entering 2026 with strong demand and healthy momentum.",
       topic: null,
       confidence: 0.88,
       evidenceBlockIds: ["section-1"],
       sources: makeSourcePair(10, "/html/body/p[1]"),
     }
-    const secondQuote: ManagementQuote = {
-      quoteId: "quote:b",
+    const secondNarrative: NarrativeItem = {
+      narrativeId: "narrative:b",
       packetId: "packet:section-2",
       primaryRecordId: "section-2",
+      kind: "management-quote",
       speakerName: "Jane Doe",
       speakerRole: "Chief Executive Officer",
-      quoteText: "We are entering 2026 with strong demand and healthy momentum.",
+      text: "We are entering 2026 with strong demand and healthy momentum.",
       topic: "guidance",
       confidence: 0.93,
       evidenceBlockIds: ["section-2"],
@@ -343,13 +345,13 @@ describe("FilingConsolidator", () => {
     const consolidated = consolidatePipelineResult(
       makePipelineInput({
         facts: [],
-        managementQuotes: [firstQuote, secondQuote],
+        narrative: [firstNarrative, secondNarrative],
       }),
     )
 
-    expect(consolidated.managementQuotes).toEqual([
+    expect(consolidated.narrative).toEqual([
       {
-        ...secondQuote,
+        ...secondNarrative,
         evidenceBlockIds: ["section-1", "section-2"],
         sources: [
           {

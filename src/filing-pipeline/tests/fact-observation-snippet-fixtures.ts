@@ -77,7 +77,7 @@ export const makeSnippetPacket = (packet: SnippetPacketFixture): EvidencePacket 
 export const makeSnippetExtraction = (packetId: string): PacketExtractionRecord => ({
   packetId,
   facts: [],
-  managementQuotes: [],
+  narrative: [],
   usage: {
     inputTokens: 0,
     outputTokens: 0,

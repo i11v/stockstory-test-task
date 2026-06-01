@@ -15,7 +15,7 @@ import type { EvidencePacket } from "./evidence-reconciler.js"
 import { toFactObservation, type FactMeasure, type FactObservation } from "./fact-observation-schema.js"
 import { resolveFactSemanticMapping, type FactIdentityField, type FactSemanticMapping } from "./fact-semantic-mapping.js"
 import type { FiscalPeriod } from "./fact-schema.js"
-import type { ExtractedFact, ManagementQuote, PacketExtractionRecord, SourceReference } from "./fact-schema.js"
+import type { ExtractedFact, NarrativeItem, PacketExtractionRecord, SourceReference } from "./fact-schema.js"
 import type { PipelineSuccessBase } from "./pipeline-schema.js"
 
 const parsedFileNamePattern = /^([A-Za-z0-9.-]+)_(\d{4})_(Q[1-4]|FY)\.html$/
@@ -115,7 +115,7 @@ export const consolidatePipelineResult = (input: PipelineSuccessBase): Consolida
       usage: input.usage,
       documentMetrics: input.documentMetrics,
     },
-    managementQuotes: dedupeAndSortManagementQuotes(input.managementQuotes),
+    narrative: dedupeAndSortNarrative(input.narrative),
     facts: acceptedFacts.sort(compareConsolidatedFacts),
     conflicts: conflicts.sort((left, right) => left.conflictId.localeCompare(right.conflictId)),
     candidateFacts: [...input.facts],
@@ -400,27 +400,28 @@ const compareConsolidatedFacts = (left: ConsolidatedFact, right: ConsolidatedFac
   return left.fact.factId.localeCompare(right.fact.factId)
 }
 
-const dedupeAndSortManagementQuotes = (quotes: ReadonlyArray<ManagementQuote>): ReadonlyArray<ManagementQuote> => {
-  const grouped = new Map<string, Array<ManagementQuote>>()
+const dedupeAndSortNarrative = (items: ReadonlyArray<NarrativeItem>): ReadonlyArray<NarrativeItem> => {
+  const grouped = new Map<string, Array<NarrativeItem>>()
 
-  for (const quote of quotes) {
+  for (const item of items) {
     const key = JSON.stringify({
-      quoteText: normalizeComparableText(quote.quoteText),
-      speakerName: normalizeNullableComparableText(quote.speakerName),
-      speakerRole: normalizeNullableComparableText(quote.speakerRole),
+      kind: item.kind,
+      text: normalizeComparableText(item.text),
+      speakerName: normalizeNullableComparableText(item.speakerName),
+      speakerRole: normalizeNullableComparableText(item.speakerRole),
     })
     const group = grouped.get(key)
 
     if (group === undefined) {
-      grouped.set(key, [quote])
+      grouped.set(key, [item])
       continue
     }
 
-    group.push(quote)
+    group.push(item)
   }
 
   return [...grouped.values()]
-    .map(mergeManagementQuoteGroup)
+    .map(mergeNarrativeGroup)
     .sort((left, right) => {
       const leftOffset = getEarliestSourceOffset(left.sources)
       const rightOffset = getEarliestSourceOffset(right.sources)
@@ -429,36 +430,36 @@ const dedupeAndSortManagementQuotes = (quotes: ReadonlyArray<ManagementQuote>): 
         return leftOffset - rightOffset
       }
 
-      return left.quoteId.localeCompare(right.quoteId)
+      return left.narrativeId.localeCompare(right.narrativeId)
     })
 }
 
-const mergeManagementQuoteGroup = (quotes: ReadonlyArray<ManagementQuote>): ManagementQuote => {
-  const sortedQuotes = [...quotes].sort((left, right) => {
+const mergeNarrativeGroup = (items: ReadonlyArray<NarrativeItem>): NarrativeItem => {
+  const sortedItems = [...items].sort((left, right) => {
     if (left.confidence !== right.confidence) {
       return right.confidence - left.confidence
     }
 
-    return left.quoteId.localeCompare(right.quoteId)
+    return left.narrativeId.localeCompare(right.narrativeId)
   })
-  const selectedQuote = sortedQuotes[0]!
+  const selectedItem = sortedItems[0]!
   const evidenceBlockIds = new Set<string>()
   const sourcesByKey = new Map<string, SourceReference>()
 
-  for (const quote of sortedQuotes) {
-    for (const blockId of quote.evidenceBlockIds) {
+  for (const item of sortedItems) {
+    for (const blockId of item.evidenceBlockIds) {
       evidenceBlockIds.add(blockId)
     }
 
-    for (const source of quote.sources) {
+    for (const source of item.sources) {
       sourcesByKey.set(buildSourceReferenceKey(source), source)
     }
   }
 
   return {
-    ...selectedQuote,
-    topic: selectedQuote.topic ?? sortedQuotes.find((quote) => quote.topic !== null)?.topic ?? null,
-    confidence: Math.max(...sortedQuotes.map((quote) => quote.confidence)),
+    ...selectedItem,
+    topic: selectedItem.topic ?? sortedItems.find((item) => item.topic !== null)?.topic ?? null,
+    confidence: Math.max(...sortedItems.map((item) => item.confidence)),
     evidenceBlockIds: [...evidenceBlockIds].sort((left, right) => left.localeCompare(right)),
     sources: [...sourcesByKey.values()].sort(compareSourceReferences),
   }

@@ -11,7 +11,7 @@ import { toFactObservation, toFactObservations } from "../fact-observation-schem
 import { resolveFactSemanticMapping } from "../fact-semantic-mapping.js"
 import type { SemanticDocument } from "../document-schema.js"
 import type { EvidencePacket } from "../evidence-reconciler.js"
-import type { ExtractedFact, PacketExtractionRecord, SourceReference } from "../fact-schema.js"
+import type { ExtractedFact, ManagementQuote, PacketExtractionRecord, SourceReference } from "../fact-schema.js"
 import type { PipelineSuccessBase } from "../pipeline-schema.js"
 
 const emptyLineage = {
@@ -87,6 +87,7 @@ const makePacket = (input: {
 const makeExtraction = (packetId: string, usedFallback = false): PacketExtractionRecord => ({
   packetId,
   facts: [],
+  managementQuotes: [],
   usage: {
     inputTokens: 0,
     outputTokens: 0,
@@ -163,6 +164,7 @@ const makePipelineInput = (input: {
   readonly evidencePackets?: ReadonlyArray<EvidencePacket>
   readonly packetExtractions?: ReadonlyArray<PacketExtractionRecord>
   readonly observations?: PipelineSuccessBase["observations"]
+  readonly managementQuotes?: ReadonlyArray<ManagementQuote>
 }): PipelineSuccessBase => ({
   type: "success",
   fileName: input.fileName ?? "WEAV_2025_Q4.html",
@@ -181,6 +183,7 @@ const makePipelineInput = (input: {
   packetExtractions: [...(input.packetExtractions ?? [])],
   facts: [...input.facts],
   observations: [...(input.observations ?? toFactObservations(input.facts))],
+  managementQuotes: [...(input.managementQuotes ?? [])],
   usage: {
     inputTokens: 0,
     outputTokens: 0,
@@ -247,6 +250,7 @@ describe("FilingConsolidator", () => {
 
     expect(consolidated.facts).toHaveLength(1)
     expect(consolidated.conflicts).toEqual([])
+    expect(consolidated.managementQuotes).toEqual([])
     expect(consolidated.facts[0]).toEqual({
       factKey: deriveFactKey(leftFact),
       semanticIdentity: {
@@ -308,6 +312,67 @@ describe("FilingConsolidator", () => {
       }),
       contributingFactIds: ["fact:section", "fact:table"],
     })
+  })
+
+  test("dedupes repeated management quotes and merges provenance", () => {
+    const firstQuote: ManagementQuote = {
+      quoteId: "quote:a",
+      packetId: "packet:section-1",
+      primaryRecordId: "section-1",
+      speakerName: "Jane Doe",
+      speakerRole: "Chief Executive Officer",
+      quoteText: "We are entering 2026 with strong demand and healthy momentum.",
+      topic: null,
+      confidence: 0.88,
+      evidenceBlockIds: ["section-1"],
+      sources: makeSourcePair(10, "/html/body/p[1]"),
+    }
+    const secondQuote: ManagementQuote = {
+      quoteId: "quote:b",
+      packetId: "packet:section-2",
+      primaryRecordId: "section-2",
+      speakerName: "Jane Doe",
+      speakerRole: "Chief Executive Officer",
+      quoteText: "We are entering 2026 with strong demand and healthy momentum.",
+      topic: "guidance",
+      confidence: 0.93,
+      evidenceBlockIds: ["section-2"],
+      sources: makeSourcePair(20, "/html/body/p[2]"),
+    }
+
+    const consolidated = consolidatePipelineResult(
+      makePipelineInput({
+        facts: [],
+        managementQuotes: [firstQuote, secondQuote],
+      }),
+    )
+
+    expect(consolidated.managementQuotes).toEqual([
+      {
+        ...secondQuote,
+        evidenceBlockIds: ["section-1", "section-2"],
+        sources: [
+          {
+            type: "offset-range",
+            startOffset: 10,
+            endOffset: 15,
+          },
+          {
+            type: "offset-range",
+            startOffset: 20,
+            endOffset: 25,
+          },
+          {
+            type: "xpath",
+            value: "/html/body/p[1]",
+          },
+          {
+            type: "xpath",
+            value: "/html/body/p[2]",
+          },
+        ],
+      },
+    ])
   })
 
   test("surfaces conflicting values instead of dropping candidates", () => {

@@ -2,6 +2,7 @@ import { Schema } from "effect"
 
 import type { ConsolidatedFiling } from "./consolidated-schema.js"
 import { FactObservation, type FactMeasure } from "./fact-observation-schema.js"
+import type { ManagementQuote } from "./fact-schema.js"
 
 export const ReviewObservation = Schema.Struct({
   observationId: Schema.String,
@@ -45,8 +46,22 @@ export const ReviewConflict = Schema.Struct({
 
 export type ReviewConflict = typeof ReviewConflict.Type
 
+export const ReviewManagementQuote = Schema.Struct({
+  quoteId: Schema.String,
+  quoteText: Schema.String,
+  speakerName: Schema.NullOr(Schema.String),
+  speakerRole: Schema.NullOr(Schema.String),
+  topic: Schema.NullOr(Schema.String),
+  packetId: Schema.String,
+  primaryRecordId: Schema.String,
+  confidence: Schema.Number,
+})
+
+export type ReviewManagementQuote = typeof ReviewManagementQuote.Type
+
 export const FilingReview = Schema.Struct({
   filingId: Schema.String,
+  managementQuotes: Schema.Array(ReviewManagementQuote),
   acceptedFacts: Schema.Array(ReviewAcceptedFact),
   conflicts: Schema.Array(ReviewConflict),
 })
@@ -55,6 +70,7 @@ export type FilingReview = typeof FilingReview.Type
 
 export const buildFilingReview = (consolidated: ConsolidatedFiling): FilingReview => ({
   filingId: consolidated.filingId,
+  managementQuotes: consolidated.managementQuotes.map(toReviewManagementQuote),
   acceptedFacts: consolidated.facts.map((fact) => ({
     factKey: fact.factKey,
     observation: toReviewObservation(fact.observation),
@@ -66,6 +82,17 @@ export const buildFilingReview = (consolidated: ConsolidatedFiling): FilingRevie
     reason: conflict.reason,
     candidates: conflict.candidateObservations.map(toReviewObservation),
   })),
+})
+
+const toReviewManagementQuote = (quote: ManagementQuote): ReviewManagementQuote => ({
+  quoteId: quote.quoteId,
+  quoteText: quote.quoteText,
+  speakerName: quote.speakerName,
+  speakerRole: quote.speakerRole,
+  topic: quote.topic,
+  packetId: quote.packetId,
+  primaryRecordId: quote.primaryRecordId,
+  confidence: quote.confidence,
 })
 
 const toReviewObservation = (observation: FactObservation): ReviewObservation => ({

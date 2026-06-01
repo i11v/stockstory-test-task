@@ -21,6 +21,9 @@ import type { EvidencePacket } from "./evidence-reconciler.js"
 import {
   type ExtractedFact,
   type ExtractedFactCandidate,
+  ExtractedFactCandidate as ExtractedFactCandidateSchema,
+  type ManagementQuote,
+  ManagementQuoteCandidate as ManagementQuoteCandidateSchema,
   type PacketExtractionRecord,
   PacketExtractionResponse,
   type SourceReference,
@@ -59,6 +62,7 @@ export type ExtractorInputPacket = typeof ExtractorInputPacket.Type
 
 export type PacketExtractionWithUsage = {
   readonly facts: ReadonlyArray<ExtractedFact>
+  readonly managementQuotes: ReadonlyArray<ManagementQuote>
   readonly usageEvents: ReadonlyArray<LlmUsageEvent>
 }
 
@@ -129,6 +133,7 @@ const extractorPromptExamples = [
           confidence: 0.98,
         },
       ],
+      managementQuotes: [],
     } satisfies typeof PacketExtractionResponse.Type,
   },
   {
@@ -204,6 +209,7 @@ const extractorPromptExamples = [
           confidence: 0.95,
         },
       ],
+      managementQuotes: [],
     } satisfies typeof PacketExtractionResponse.Type,
   },
   {
@@ -427,6 +433,7 @@ const extractorPromptExamples = [
           confidence: 0.98,
         },
       ],
+      managementQuotes: [],
     } satisfies typeof PacketExtractionResponse.Type,
   },
   {
@@ -475,6 +482,7 @@ const extractorPromptExamples = [
           confidence: 0.93,
         },
       ],
+      managementQuotes: [],
     } satisfies typeof PacketExtractionResponse.Type,
   },
   {
@@ -503,17 +511,64 @@ const extractorPromptExamples = [
     } satisfies ExtractorInputPacket,
     output: {
       facts: [],
+      managementQuotes: [],
+    } satisfies typeof PacketExtractionResponse.Type,
+  },
+  {
+    label: "section-adjacent-management-quotes",
+    input: {
+      packetId: "packet:section-3",
+      primaryRecordId: "section-3",
+      primaryKind: "section",
+      usedFallback: false,
+      blocks: [
+        {
+          recordId: "section-3",
+          kind: "section",
+          role: "primary",
+          text:
+            '"Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand," said Tony Zhao, founder, chairman and CEO of Agora, Inc. "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge."',
+          markupHtml:
+            '<p>"Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand," said Tony Zhao, founder, chairman and CEO of Agora, Inc. "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge."</p>',
+        },
+      ],
+    } satisfies ExtractorInputPacket,
+    output: {
+      facts: [],
+      managementQuotes: [
+        {
+          quoteText:
+            "Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand",
+          speakerName: "Tony Zhao",
+          speakerRole: "founder, chairman and CEO of Agora, Inc",
+          topic: "strategy",
+          confidence: 0.94,
+          evidenceBlockIds: ["section-3"],
+        },
+        {
+          quoteText:
+            "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge.",
+          speakerName: "Tony Zhao",
+          speakerRole: "founder, chairman and CEO of Agora, Inc",
+          topic: "strategy",
+          confidence: 0.94,
+          evidenceBlockIds: ["section-3"],
+        },
+      ],
     } satisfies typeof PacketExtractionResponse.Type,
   },
 ] as const
 
+const managementRolePattern =
+  /\b(ceo|cfo|coo|cto|chief|president|founder|chair|chairman|chairwoman|director|vice president|vp|svp|evp|executive|general manager|managing director|officer)\b/i
+
 const extractorSystemPrompt = [
   "You extract structured financial facts from one evidence packet.",
-  "Return JSON only with exactly this shape: {\"facts\": [...]}.",
+  'Return JSON only with exactly this shape: {"facts": [...], "managementQuotes": [...]}',
   "Each fact must use only evidence from the provided packet.",
   "Every fact must include the packet primaryRecordId in evidenceBlockIds.",
   "Use packet block ids only. Do not output xpaths, source offsets, or invented citations.",
-  "Return facts: [] when the packet does not directly support a structured fact.",
+  "Return facts: [] when the packet does not directly support a structured fact, and return managementQuotes: [] when the packet contains no qualifying management quotes.",
   "Use stable canonical factType names. For guidance on income from operations, use income-from-operations-guidance. For cash and cash equivalents at the end of the period, use cash-and-cash-equivalents-end-of-period.",
   "Do not infer missing currencies, units, periods, or values that are not explicit in the packet.",
   "For value.scale, use only ones, thousands, millions, billions, or null. If the packet does not explicitly state one of those scales, return null.",
@@ -528,9 +583,28 @@ const extractorSystemPrompt = [
   "Support and context blocks may qualify a fact, but they cannot replace the primary evidence.",
   "Do not emit the same fact twice with different evidence permutations.",
   "Keep metric labels local when taxonomy is uncertain.",
+  "Management quotes must be direct quoted statements copied exactly from the packet except remove surrounding quote marks.",
+  "Only emit managementQuotes attributable to management or executive leadership such as CEO, CFO, president, founder, chairman, chief officers, or similar executive roles.",
+  "Do not emit quotes from investor relations, media contacts, customers, analysts, or unattributed marketing copy.",
+  "When one speaker is explicitly attributed and immediately continues across adjacent quoted spans in the same paragraph, attribute each quoted span to that same speaker.",
+  "For managementQuotes.topic, use only guidance, risk, results, strategy, or null.",
+  "Every management quote must include the packet primaryRecordId in evidenceBlockIds.",
+  "Confidence must be a number between 0 and 1 for both facts and managementQuotes.",
 ].join("\n")
 
-const decodePacketExtractionResponse = Schema.decodeUnknownEffect(Schema.fromJsonString(PacketExtractionResponse))
+const PacketExtractionResponseEnvelope = Schema.Struct({
+  facts: Schema.Array(Schema.Unknown),
+  managementQuotes: Schema.Array(Schema.Unknown),
+})
+
+type PacketExtractionResponseEnvelope = typeof PacketExtractionResponseEnvelope.Type
+
+const decodePacketExtractionResponseEnvelope = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(PacketExtractionResponseEnvelope),
+)
+
+const decodeExtractedFactCandidate = Schema.decodeUnknownOption(ExtractedFactCandidateSchema)
+const decodeManagementQuoteCandidate = Schema.decodeUnknownOption(ManagementQuoteCandidateSchema)
 
 const formatPromptExamples = (): string =>
   extractorPromptExamples
@@ -598,6 +672,29 @@ const canonicalizeOptionalString = (value: string | null): string | null => {
   }
 
   const trimmed = value.trim()
+
+  return trimmed.length > 0 ? trimmed : null
+}
+
+const normalizeQuotePresentationText = (value: string): string =>
+  value
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+
+const canonicalizeQuoteOptionalString = (value: string | null): string | null => {
+  if (value === null) {
+    return null
+  }
+
+  const trimmed = normalizeQuotePresentationText(value).replace(/[\s,;:.]+$/g, "")
+
+  return trimmed.length > 0 ? trimmed : null
+}
+
+const canonicalizeQuoteText = (value: string): string | null => {
+  const trimmed = normalizeQuotePresentationText(value).replace(/^["']+|["']+$/g, "").replace(/[\s,;:]+$/g, "")
 
   return trimmed.length > 0 ? trimmed : null
 }
@@ -1328,6 +1425,36 @@ export const deriveFactId = (input: {
   readonly candidate: ExtractedFactCandidate
 }): string => `fact:${createHash("sha256").update(buildFactSignature(input)).digest("hex")}`
 
+const buildQuoteSignature = (input: {
+  readonly packetId: string
+  readonly primaryRecordId: string
+  readonly quoteText: string
+  readonly speakerName: string | null
+  readonly speakerRole: string | null
+}): string =>
+  JSON.stringify({
+    packetId: input.packetId,
+    primaryRecordId: input.primaryRecordId,
+    quoteText: normalizeComparableText(input.quoteText),
+    speakerName: input.speakerName === null ? null : normalizeComparableText(input.speakerName),
+    speakerRole: input.speakerRole === null ? null : normalizeComparableText(input.speakerRole),
+  })
+
+export const deriveManagementQuoteId = (input: {
+  readonly packetId: string
+  readonly primaryRecordId: string
+  readonly quoteText: string
+  readonly speakerName: string | null
+  readonly speakerRole: string | null
+}): string => `quote:${createHash("sha256").update(buildQuoteSignature(input)).digest("hex")}`
+
+const buildQuoteGroupingKey = (quote: Pick<ManagementQuote, "quoteText" | "speakerName" | "speakerRole">): string =>
+  JSON.stringify({
+    quoteText: normalizeComparableText(quote.quoteText),
+    speakerName: quote.speakerName === null ? null : normalizeComparableText(quote.speakerName),
+    speakerRole: quote.speakerRole === null ? null : normalizeComparableText(quote.speakerRole),
+  })
+
 const getEarliestEvidenceBlockIndex = (packet: EvidencePacket, evidenceBlockIds: ReadonlyArray<string>): number => {
   const indexByBlockId = new Map(packet.blocks.map((block, index) => [block.recordId, index] as const))
   let earliestIndex = Number.POSITIVE_INFINITY
@@ -1495,6 +1622,152 @@ export const materializePacketFacts = Effect.fn("materializePacketFacts")(functi
     return dedupeAndSortFacts(input.packet, filterBoundedPacketFacts(input.packet, facts))
   })
 
+const materializePacketFactsLenient = Effect.fn("materializePacketFactsLenient")(function* (input: {
+    readonly packet: EvidencePacket
+    readonly response: PacketExtractionResponseEnvelope
+    readonly rawResponse: string
+    readonly usageEvents?: ReadonlyArray<LlmUsageEvent>
+  }) {
+    const usageEvents = input.usageEvents ?? []
+    const facts: Array<ExtractedFact> = []
+
+    for (const candidate of input.response.facts) {
+      const decodedCandidate = decodeExtractedFactCandidate(candidate)
+
+      if (decodedCandidate._tag === "None") {
+        continue
+      }
+
+      const normalizedCandidate = yield* normalizeCandidate({
+        packet: input.packet,
+        candidate: decodedCandidate.value,
+        rawResponse: input.rawResponse,
+        usageEvents,
+      }).pipe(Effect.catchTag("EvidenceExtractorContractError", () => Effect.succeed(null)))
+
+      if (normalizedCandidate === null) {
+        continue
+      }
+
+      facts.push({
+        factId: deriveFactId({
+          packetId: input.packet.packetId,
+          primaryRecordId: input.packet.primaryRecordId,
+          candidate: normalizedCandidate,
+        }),
+        packetId: input.packet.packetId,
+        primaryRecordId: input.packet.primaryRecordId,
+        factType: normalizedCandidate.factType,
+        metricName: normalizedCandidate.metricName,
+        value: normalizedCandidate.value,
+        period: normalizedCandidate.period,
+        segmentName: normalizedCandidate.segmentName,
+        financialStatementAccount: normalizedCandidate.financialStatementAccount,
+        counterparty: normalizedCandidate.counterparty,
+        rowLabel: normalizedCandidate.rowLabel,
+        columnLabel: normalizedCandidate.columnLabel,
+        noteTopic: normalizedCandidate.noteTopic,
+        accountingBasis: normalizedCandidate.accountingBasis,
+        temporalKind: normalizedCandidate.temporalKind,
+        evidenceBlockIds: [...normalizedCandidate.evidenceBlockIds],
+        sources: deriveSources(input.packet, normalizedCandidate.evidenceBlockIds),
+        confidence: normalizedCandidate.confidence,
+      })
+    }
+
+    return dedupeAndSortFacts(input.packet, filterBoundedPacketFacts(input.packet, facts))
+  })
+
+const isManagementRole = (speakerRole: string | null): boolean =>
+  speakerRole !== null && managementRolePattern.test(speakerRole) && !/investor relations/i.test(speakerRole)
+
+const getEarliestQuoteOffset = (quote: ManagementQuote): number => {
+  let earliest = Number.POSITIVE_INFINITY
+
+  for (const source of quote.sources) {
+    if (source.type === "offset-range") {
+      earliest = Math.min(earliest, source.startOffset)
+    }
+  }
+
+  return earliest
+}
+
+const compareManagementQuotes = (left: ManagementQuote, right: ManagementQuote): number => {
+  const leftOffset = getEarliestQuoteOffset(left)
+  const rightOffset = getEarliestQuoteOffset(right)
+
+  if (leftOffset !== rightOffset) {
+    return leftOffset - rightOffset
+  }
+
+  return left.quoteId.localeCompare(right.quoteId)
+}
+
+export const materializeManagementQuotes = (input: {
+  readonly packet: EvidencePacket
+  readonly response: {
+    readonly facts?: ReadonlyArray<unknown>
+    readonly managementQuotes: ReadonlyArray<unknown>
+  }
+}): ReadonlyArray<ManagementQuote> => {
+  const validBlockIds = new Set(input.packet.blocks.map((block) => block.recordId))
+  const deduped = new Map<string, ManagementQuote>()
+
+  for (const candidate of input.response.managementQuotes) {
+    const decodedCandidate = decodeManagementQuoteCandidate(candidate)
+
+    if (decodedCandidate._tag === "None") {
+      continue
+    }
+
+    const candidateValue = decodedCandidate.value
+    const quoteText = canonicalizeQuoteText(candidateValue.quoteText)
+    const speakerName = canonicalizeQuoteOptionalString(candidateValue.speakerName)
+    const speakerRole = canonicalizeQuoteOptionalString(candidateValue.speakerRole)
+
+    if (quoteText === null || speakerRole === null || !isManagementRole(speakerRole)) {
+      continue
+    }
+
+    const evidenceBlockIds = new Set<string>([input.packet.primaryRecordId])
+
+    for (const blockId of candidateValue.evidenceBlockIds) {
+      if (validBlockIds.has(blockId)) {
+        evidenceBlockIds.add(blockId)
+      }
+    }
+
+    const materializedEvidenceBlockIds = [...evidenceBlockIds].sort((left, right) => left.localeCompare(right))
+    const quote = {
+      quoteId: deriveManagementQuoteId({
+        packetId: input.packet.packetId,
+        primaryRecordId: input.packet.primaryRecordId,
+        quoteText,
+        speakerName,
+        speakerRole,
+      }),
+      packetId: input.packet.packetId,
+      primaryRecordId: input.packet.primaryRecordId,
+      speakerName,
+      speakerRole,
+      quoteText,
+      topic: candidateValue.topic ?? null,
+      confidence: Math.max(0, Math.min(1, candidateValue.confidence)),
+      evidenceBlockIds: materializedEvidenceBlockIds,
+      sources: deriveSources(input.packet, materializedEvidenceBlockIds),
+    } satisfies ManagementQuote
+
+    const groupingKey = buildQuoteGroupingKey(quote)
+
+    if (!deduped.has(groupingKey)) {
+      deduped.set(groupingKey, quote)
+    }
+  }
+
+  return [...deduped.values()].sort(compareManagementQuotes)
+}
+
 const extractPacketResponseText = (input: {
   readonly packetId: string
   readonly response: OpenAiClient.CreateResponse200
@@ -1552,6 +1825,7 @@ const makeFallbackPacketExtractionRecord = (input: {
 }): PacketExtractionRecord => ({
   packetId: input.packet.packetId,
   facts: [],
+  managementQuotes: [],
   usage: sumLlmUsageEvents(input.usageEvents),
   usedFallback: true,
   errorMessage: input.errorMessage,
@@ -1619,7 +1893,7 @@ const makeEvidenceExtractorService = (input: {
           ),
         ),
         Effect.flatMap(({ rawResponse, usageEvents }) =>
-          decodePacketExtractionResponse(rawResponse).pipe(
+          decodePacketExtractionResponseEnvelope(rawResponse).pipe(
             Effect.mapError(
               (cause) =>
                 new EvidenceExtractorValidationError({
@@ -1631,7 +1905,7 @@ const makeEvidenceExtractorService = (input: {
                 }),
             ),
             Effect.flatMap((response) =>
-              materializePacketFacts({
+              materializePacketFactsLenient({
                 packet: packet,
                 response,
                 rawResponse,
@@ -1639,6 +1913,10 @@ const makeEvidenceExtractorService = (input: {
               }).pipe(
                 Effect.map((facts) => ({
                   facts,
+                  managementQuotes: materializeManagementQuotes({
+                    packet,
+                    response,
+                  }),
                   usageEvents,
                 })),
               ),
@@ -1657,6 +1935,7 @@ const makeEvidenceExtractorService = (input: {
           extractOnce(packet).pipe(
             Effect.map((extraction) => ({
               facts: extraction.facts,
+              managementQuotes: extraction.managementQuotes,
               usageEvents: appendUsageEvents(accumulatedUsageEvents, extraction.usageEvents),
             })),
             Effect.catch((error) => {
@@ -1681,6 +1960,7 @@ const makeEvidenceExtractorService = (input: {
             ({
               packetId: packet.packetId,
               facts: extraction.facts,
+              managementQuotes: extraction.managementQuotes,
               usage: sumLlmUsageEvents(extraction.usageEvents),
               usedFallback: false,
               errorMessage: null,

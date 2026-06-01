@@ -92,8 +92,24 @@ export const ExtractedFactCandidate = Schema.Struct({
 
 export type ExtractedFactCandidate = typeof ExtractedFactCandidate.Type
 
+export const ManagementQuoteTopic = Schema.Literals(["guidance", "risk", "results", "strategy"])
+
+export type ManagementQuoteTopic = typeof ManagementQuoteTopic.Type
+
+export const ManagementQuoteCandidate = Schema.Struct({
+  quoteText: Schema.String,
+  speakerName: Schema.NullOr(Schema.String),
+  speakerRole: Schema.NullOr(Schema.String),
+  topic: Schema.NullOr(ManagementQuoteTopic),
+  confidence: NonNegativeNumber,
+  evidenceBlockIds: Schema.Array(Schema.String),
+})
+
+export type ManagementQuoteCandidate = typeof ManagementQuoteCandidate.Type
+
 export const PacketExtractionResponse = Schema.Struct({
   facts: Schema.Array(ExtractedFactCandidate),
+  managementQuotes: Schema.Array(ManagementQuoteCandidate),
 })
 
 export type PacketExtractionResponse = typeof PacketExtractionResponse.Type
@@ -121,6 +137,21 @@ export const ExtractedFact = Schema.Struct({
 
 export type ExtractedFact = typeof ExtractedFact.Type
 
+export const ManagementQuote = Schema.Struct({
+  quoteId: Schema.String,
+  packetId: Schema.String,
+  primaryRecordId: Schema.String,
+  speakerName: Schema.NullOr(Schema.String),
+  speakerRole: Schema.NullOr(Schema.String),
+  quoteText: Schema.String,
+  topic: Schema.NullOr(Schema.String),
+  confidence: NonNegativeNumber,
+  evidenceBlockIds: Schema.Array(Schema.String),
+  sources: Schema.Array(SourceReference),
+})
+
+export type ManagementQuote = typeof ManagementQuote.Type
+
 export const UsageMetrics = Schema.Struct({
   inputTokens: NonNegativeNumber,
   outputTokens: NonNegativeNumber,
@@ -132,6 +163,7 @@ export type UsageMetrics = typeof UsageMetrics.Type
 export const PacketExtractionRecord = Schema.Struct({
   packetId: Schema.String,
   facts: Schema.Array(ExtractedFact),
+  managementQuotes: Schema.Array(ManagementQuote),
   usage: UsageMetrics,
   usedFallback: Schema.Boolean,
   errorMessage: Schema.NullOr(Schema.String),

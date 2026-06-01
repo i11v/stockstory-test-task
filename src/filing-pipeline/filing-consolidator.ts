@@ -15,7 +15,7 @@ import type { EvidencePacket } from "./evidence-reconciler.js"
 import { toFactObservation, type FactMeasure, type FactObservation } from "./fact-observation-schema.js"
 import { resolveFactSemanticMapping, type FactIdentityField, type FactSemanticMapping } from "./fact-semantic-mapping.js"
 import type { FiscalPeriod } from "./fact-schema.js"
-import type { ExtractedFact, FactValue, SourceReference, PacketExtractionRecord } from "./fact-schema.js"
+import type { ExtractedFact, ManagementQuote, PacketExtractionRecord, SourceReference } from "./fact-schema.js"
 import type { PipelineSuccessBase } from "./pipeline-schema.js"
 
 const parsedFileNamePattern = /^([A-Za-z0-9.-]+)_(\d{4})_(Q[1-4]|FY)\.html$/
@@ -115,6 +115,7 @@ export const consolidatePipelineResult = (input: PipelineSuccessBase): Consolida
       usage: input.usage,
       documentMetrics: input.documentMetrics,
     },
+    managementQuotes: dedupeAndSortManagementQuotes(input.managementQuotes),
     facts: acceptedFacts.sort(compareConsolidatedFacts),
     conflicts: conflicts.sort((left, right) => left.conflictId.localeCompare(right.conflictId)),
     candidateFacts: [...input.facts],
@@ -399,6 +400,70 @@ const compareConsolidatedFacts = (left: ConsolidatedFact, right: ConsolidatedFac
   return left.fact.factId.localeCompare(right.fact.factId)
 }
 
+const dedupeAndSortManagementQuotes = (quotes: ReadonlyArray<ManagementQuote>): ReadonlyArray<ManagementQuote> => {
+  const grouped = new Map<string, Array<ManagementQuote>>()
+
+  for (const quote of quotes) {
+    const key = JSON.stringify({
+      quoteText: normalizeComparableText(quote.quoteText),
+      speakerName: normalizeNullableComparableText(quote.speakerName),
+      speakerRole: normalizeNullableComparableText(quote.speakerRole),
+    })
+    const group = grouped.get(key)
+
+    if (group === undefined) {
+      grouped.set(key, [quote])
+      continue
+    }
+
+    group.push(quote)
+  }
+
+  return [...grouped.values()]
+    .map(mergeManagementQuoteGroup)
+    .sort((left, right) => {
+      const leftOffset = getEarliestSourceOffset(left.sources)
+      const rightOffset = getEarliestSourceOffset(right.sources)
+
+      if (leftOffset !== rightOffset) {
+        return leftOffset - rightOffset
+      }
+
+      return left.quoteId.localeCompare(right.quoteId)
+    })
+}
+
+const mergeManagementQuoteGroup = (quotes: ReadonlyArray<ManagementQuote>): ManagementQuote => {
+  const sortedQuotes = [...quotes].sort((left, right) => {
+    if (left.confidence !== right.confidence) {
+      return right.confidence - left.confidence
+    }
+
+    return left.quoteId.localeCompare(right.quoteId)
+  })
+  const selectedQuote = sortedQuotes[0]!
+  const evidenceBlockIds = new Set<string>()
+  const sourcesByKey = new Map<string, SourceReference>()
+
+  for (const quote of sortedQuotes) {
+    for (const blockId of quote.evidenceBlockIds) {
+      evidenceBlockIds.add(blockId)
+    }
+
+    for (const source of quote.sources) {
+      sourcesByKey.set(buildSourceReferenceKey(source), source)
+    }
+  }
+
+  return {
+    ...selectedQuote,
+    topic: selectedQuote.topic ?? sortedQuotes.find((quote) => quote.topic !== null)?.topic ?? null,
+    confidence: Math.max(...sortedQuotes.map((quote) => quote.confidence)),
+    evidenceBlockIds: [...evidenceBlockIds].sort((left, right) => left.localeCompare(right)),
+    sources: [...sourcesByKey.values()].sort(compareSourceReferences),
+  }
+}
+
 const getEarliestSourceOffset = (sources: ReadonlyArray<SourceReference>): number => {
   let earliest = Number.POSITIVE_INFINITY
 
@@ -411,38 +476,7 @@ const getEarliestSourceOffset = (sources: ReadonlyArray<SourceReference>): numbe
   return earliest
 }
 
-const deriveValueKey = (value: FactValue): string => JSON.stringify(normalizeFactValue(value))
-
 const deriveObservationValueKey = (measure: FactMeasure): string => JSON.stringify(normalizeObservationMeasure(measure))
-
-const normalizeFactValue = (value: FactValue): Record<string, unknown> => {
-  switch (value.kind) {
-    case "money":
-      return {
-        kind: value.kind,
-        amount: value.amount.trim(),
-        currency: normalizeNullableComparableText(value.currency),
-        scale: value.scale,
-      }
-    case "number":
-      return {
-        kind: value.kind,
-        value: value.value.trim(),
-        unit: normalizeNullableComparableText(value.unit),
-        scale: value.scale,
-      }
-    case "percent":
-      return {
-        kind: value.kind,
-        value: value.value.trim(),
-      }
-    case "text":
-      return {
-        kind: value.kind,
-        value: normalizeComparableText(value.value),
-      }
-  }
-}
 
 const normalizeObservationMeasure = (measure: FactMeasure): Record<string, unknown> => {
   switch (measure.kind) {

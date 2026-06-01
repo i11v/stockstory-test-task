@@ -52,6 +52,16 @@ type ExtractorEvalExpected = {
   readonly exactFactCount: number | null
   readonly expectedFacts: ReadonlyArray<ExpectedFactSummary>
   readonly forbiddenFacts?: ReadonlyArray<ExpectedFactSummary>
+  readonly exactQuoteCount?: number | null
+  readonly expectedQuotes?: ReadonlyArray<ExpectedQuoteSummary>
+  readonly forbiddenQuotes?: ReadonlyArray<ExpectedQuoteSummary>
+}
+
+type ExpectedQuoteSummary = {
+  readonly quoteText: string
+  readonly speakerName: string | null
+  readonly speakerRole?: string | null
+  readonly topic?: string | null
 }
 
 type ExtractorEvalFactSummary = ExpectedFactSummary & {
@@ -67,7 +77,14 @@ type ExtractorEvalOutput = {
   readonly usedFallback: boolean
   readonly errorMessage: string | null
   readonly facts: ReadonlyArray<ExtractorEvalFactSummary>
+  readonly managementQuotes: ReadonlyArray<ExtractorEvalQuoteSummary>
   readonly usage: UsageMetrics
+}
+
+type ExtractorEvalQuoteSummary = ExpectedQuoteSummary & {
+  readonly quoteId: string
+  readonly evidenceBlockIds: ReadonlyArray<string>
+  readonly sourceCount: number
 }
 
 const dataDirectory = resolve(fileURLToPath(new URL("../data", import.meta.url)))
@@ -100,6 +117,9 @@ const extractorEvalCases: Array<{
       exactFactCount: 0,
       expectedFacts: [],
       forbiddenFacts: [],
+      exactQuoteCount: 0,
+      expectedQuotes: [],
+      forbiddenQuotes: [],
     },
   },
   {
@@ -294,6 +314,37 @@ const extractorEvalCases: Array<{
   },
   {
     input: {
+      caseId: "api-management-commentary-extracts-adjacent-tony-zhao-quotes",
+      fileName: "API_2023_Q1.html",
+      packetId: "packet:section-3",
+    },
+    expected: {
+      usedFallback: false,
+      exactFactCount: null,
+      expectedFacts: [],
+      forbiddenFacts: [],
+      exactQuoteCount: 2,
+      expectedQuotes: [
+        {
+          quoteText:
+            "Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand",
+          speakerName: "Tony Zhao",
+          speakerRole: "founder, chairman and CEO of Agora, Inc",
+          topic: "strategy",
+        },
+        {
+          quoteText:
+            "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge.",
+          speakerName: "Tony Zhao",
+          speakerRole: "founder, chairman and CEO of Agora, Inc",
+          topic: "strategy",
+        },
+      ],
+      forbiddenQuotes: [],
+    },
+  },
+  {
+    input: {
       caseId: "tsm-moea-table-does-not-emit-known-header-confusion-values",
       fileName: "TSM_2024_Q2.html",
       packetId: "packet:table-55987",
@@ -390,6 +441,21 @@ const matchesExpectedFact = (
   (expectedFact.columnLabel === undefined || actualFact.columnLabel === expectedFact.columnLabel) &&
   (expectedFact.noteTopic === undefined || actualFact.noteTopic === expectedFact.noteTopic)
 
+const normalizeComparableQuoteText = (value: string): string =>
+  value
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+
+const matchesExpectedQuote = (
+  actualQuote: ExtractorEvalQuoteSummary,
+  expectedQuote: ExpectedQuoteSummary,
+): boolean =>
+  normalizeComparableQuoteText(actualQuote.quoteText) === normalizeComparableQuoteText(expectedQuote.quoteText) &&
+  actualQuote.speakerName === expectedQuote.speakerName &&
+  (expectedQuote.speakerRole === undefined || actualQuote.speakerRole === expectedQuote.speakerRole) &&
+  (expectedQuote.topic === undefined || actualQuote.topic === expectedQuote.topic)
+
 const formatComparableValue = (value: FactValue): string => {
   switch (value.kind) {
     case "money":
@@ -419,6 +485,16 @@ const toFactSummary = (fact: ExtractorEvalOutput["facts"][number] | any): Extrac
   noteTopic: fact.noteTopic ?? null,
   evidenceBlockIds: [...fact.evidenceBlockIds],
   sourceCount: fact.sources.length,
+})
+
+const toQuoteSummary = (quote: any): ExtractorEvalQuoteSummary => ({
+  quoteId: quote.quoteId,
+  quoteText: quote.quoteText,
+  speakerName: quote.speakerName ?? null,
+  speakerRole: quote.speakerRole ?? null,
+  topic: quote.topic ?? null,
+  evidenceBlockIds: [...quote.evidenceBlockIds],
+  sourceCount: quote.sources.length,
 })
 
 const loadPacketIndex = async (fileName: string): Promise<Map<string, EvidencePacket>> => {
@@ -487,6 +563,34 @@ const exactFactCount = createScorer<ExtractorEvalInput, ExtractorEvalOutput, Ext
   },
 })
 
+const exactQuoteCount = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
+  name: "Quote Count Exact",
+  description: "Checks the extracted management quote count exactly.",
+  scorer: ({ expected, output }) => {
+    const exactCount = expected!.exactQuoteCount ?? null
+
+    if (exactCount === null) {
+      return {
+        score: 1,
+        metadata: {
+          skipped: true,
+          actual: output.managementQuotes.length,
+          quoteIds: output.managementQuotes.map((quote) => quote.quoteId),
+        },
+      }
+    }
+
+    return {
+      score: output.managementQuotes.length === exactCount ? 1 : 0,
+      metadata: {
+        expected: exactCount,
+        actual: output.managementQuotes.length,
+        quoteIds: output.managementQuotes.map((quote) => quote.quoteId),
+      },
+    }
+  },
+})
+
 const expectedFactsPresent = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
   name: "Expected Facts Present",
   description: "Checks whether the expected subset of extracted facts is present.",
@@ -532,6 +636,49 @@ const forbiddenFactsAbsent = createScorer<ExtractorEvalInput, ExtractorEvalOutpu
   },
 })
 
+const expectedQuotesPresent = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
+  name: "Expected Quotes Present",
+  description: "Checks whether the expected subset of extracted management quotes is present.",
+  scorer: ({ expected, output }) => {
+    const expectedQuotes = expected!.expectedQuotes ?? []
+    const matchedQuotes = expectedQuotes.filter((expectedQuote) =>
+      output.managementQuotes.some((actualQuote) => matchesExpectedQuote(actualQuote, expectedQuote)),
+    )
+
+    return {
+      score: expectedQuotes.length === 0 ? 1 : matchedQuotes.length / expectedQuotes.length,
+      metadata: {
+        expectedQuotes,
+        matchedQuotes,
+        actualQuotes: output.managementQuotes,
+      },
+    }
+  },
+})
+
+const forbiddenQuotesAbsent = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
+  name: "Forbidden Quotes Absent",
+  description: "Checks whether known-bad management quotes are absent.",
+  scorer: ({ expected, output }) => {
+    const forbiddenQuotes = expected!.forbiddenQuotes ?? []
+    const matchedForbiddenQuotes = forbiddenQuotes.filter((forbiddenQuote) =>
+      output.managementQuotes.some((actualQuote) => matchesExpectedQuote(actualQuote, forbiddenQuote)),
+    )
+
+    return {
+      score:
+        forbiddenQuotes.length === 0
+          ? 1
+          : (forbiddenQuotes.length - matchedForbiddenQuotes.length) / forbiddenQuotes.length,
+      metadata: {
+        forbiddenQuotes,
+        matchedForbiddenQuotes,
+        actualQuotes: output.managementQuotes,
+      },
+    }
+  },
+})
+
 const extractorContract = createScorer<ExtractorEvalInput, ExtractorEvalOutput, ExtractorEvalExpected>({
   name: "Extractor Contract",
   description: "Checks packet anchoring, provenance, and source invariants.",
@@ -556,6 +703,28 @@ const extractorContract = createScorer<ExtractorEvalInput, ExtractorEvalOutput, 
 
       if (fact.sourceCount <= 0) {
         errors.push(`fact ${fact.factId} did not derive any sources`)
+      }
+    }
+
+    const quoteIds = new Set<string>()
+
+    for (const quote of output.managementQuotes) {
+      if (quoteIds.has(quote.quoteId)) {
+        errors.push(`duplicate quoteId ${quote.quoteId}`)
+      }
+
+      quoteIds.add(quote.quoteId)
+
+      if (!quote.evidenceBlockIds.includes(output.primaryRecordId)) {
+        errors.push(`quote ${quote.quoteId} omitted primaryRecordId ${output.primaryRecordId}`)
+      }
+
+      if (!quote.evidenceBlockIds.every((blockId) => output.blockIds.includes(blockId))) {
+        errors.push(`quote ${quote.quoteId} referenced evidence outside the packet`)
+      }
+
+      if (quote.sourceCount <= 0) {
+        errors.push(`quote ${quote.quoteId} did not derive any sources`)
       }
     }
 
@@ -593,9 +762,19 @@ evalite("EvidenceExtractor real packet eval", {
         usedFallback: extraction.usedFallback,
         errorMessage: extraction.errorMessage,
         facts: extraction.facts.map(toFactSummary),
+        managementQuotes: extraction.managementQuotes.map(toQuoteSummary),
         usage: extraction.usage,
       } satisfies ExtractorEvalOutput
     }).pipe(Effect.provide(packetLoaderLayer), Effect.runPromise)
   },
-  scorers: [fallbackExact, exactFactCount, expectedFactsPresent, forbiddenFactsAbsent, extractorContract],
+  scorers: [
+    fallbackExact,
+    exactFactCount,
+    expectedFactsPresent,
+    forbiddenFactsAbsent,
+    exactQuoteCount,
+    expectedQuotesPresent,
+    forbiddenQuotesAbsent,
+    extractorContract,
+  ],
 })

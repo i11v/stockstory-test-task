@@ -7,12 +7,14 @@ import type { BlockClassificationRecord, BlockClassificationResult } from "../ev
 import {
   buildExtractorInputPacket,
   buildPacketExtractionPrompt,
+  deriveManagementQuoteId,
   evidenceExtractorLayer,
   EvidenceExtractor,
+  materializeManagementQuotes,
   materializePacketFacts,
 } from "../evidence-extractor.js"
 import type { EvidencePacket, EvidencePacketBlock } from "../evidence-reconciler.js"
-import type { ExtractedFactCandidate } from "../fact-schema.js"
+import type { ExtractedFactCandidate, ManagementQuoteCandidate } from "../fact-schema.js"
 import { loadSnippetFixture, makeSnippetCandidate, makeSnippetPacket } from "./fact-observation-snippet-fixtures.js"
 
 const makeClassificationResult = (overrides?: Partial<BlockClassificationResult>): BlockClassificationResult => ({
@@ -179,6 +181,9 @@ const denseHeaderPacket: EvidencePacket = {
   usedFallback: false,
 }
 
+const api2023Q1ManagementCommentary =
+  'SANTA CLARA, Calif., May 30, 2023 (GLOBE NEWSWIRE) -- Agora, Inc. (NASDAQ: API) (the “Company”), a pioneer and leader in real-time engagement technology, today announced its unaudited financial results for the first quarter ended March 31, 2023. “Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand,” said Tony Zhao, founder, chairman and CEO of Agora, Inc. “We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge.”'
+
 const makeCandidate = (overrides?: Partial<ExtractedFactCandidate>): ExtractedFactCandidate => ({
   factType: "adjusted-ebitda",
   metricName: "Adjusted EBITDA",
@@ -203,6 +208,16 @@ const makeCandidate = (overrides?: Partial<ExtractedFactCandidate>): ExtractedFa
   temporalKind: "actual",
   evidenceBlockIds: ["table-2", "section-1"],
   confidence: 0.98,
+  ...overrides,
+})
+
+const makeManagementQuoteCandidate = (overrides?: Partial<ManagementQuoteCandidate>): ManagementQuoteCandidate => ({
+  quoteText: "We are entering 2026 with strong demand and healthy momentum,",
+  speakerName: "Jane Doe",
+  speakerRole: "Chief Executive Officer",
+  topic: "guidance",
+  confidence: 0.95,
+  evidenceBlockIds: ["section-1"],
   ...overrides,
 })
 
@@ -263,9 +278,12 @@ describe("EvidenceExtractor", () => {
     expect(prompt.systemPrompt).toContain("If a subtotal row such as Total equity appears inside a captioned note table")
     expect(prompt.systemPrompt).toContain("For value.scale, use only ones, thousands, millions, billions, or null")
     expect(prompt.systemPrompt).toContain("If the packet does not explicitly state one of those scales, return null")
+    expect(prompt.systemPrompt).toContain("Only emit managementQuotes attributable to management or executive leadership")
+    expect(prompt.systemPrompt).toContain("When one speaker is explicitly attributed and immediately continues across adjacent quoted spans")
     expect(prompt.userPrompt).toContain("Example: table-actual-fact")
     expect(prompt.userPrompt).toContain("Example: table-cash-flow-headline-rows")
     expect(prompt.userPrompt).toContain("Example: table-marketable-securities-numeric-row-fact")
+    expect(prompt.userPrompt).toContain("Example: section-adjacent-management-quotes")
     expect(prompt.userPrompt).toContain('"packetId": "packet:table-2"')
   })
 
@@ -279,22 +297,206 @@ describe("EvidenceExtractor", () => {
     expect(prompt.userPrompt).toContain('"packetId": "packet:table-41505"')
   })
 
+  test("materializes quotes from extractor output and filters non-management speakers", () => {
+    const packet: EvidencePacket = {
+      packetId: "packet:section-1",
+      primaryRecordId: "section-1",
+      primaryKind: "section",
+      blockIds: ["section-1"],
+      blocks: [
+        makePacketBlock({
+          recordId: "section-1",
+          kind: "section",
+          role: "primary",
+          text:
+            'Financial Outlook "We are entering 2026 with strong demand and healthy momentum," said Jane Doe, Chief Executive Officer.',
+          html:
+            '<h2>Financial Outlook</h2><p>"We are entering 2026 with strong demand and healthy momentum," said Jane Doe, Chief Executive Officer.</p>',
+          startIndex: 10,
+          endIndex: 120,
+          xpaths: ["/html/body/p[1]"],
+        }),
+      ],
+      usedFallback: false,
+    }
+
+    expect(
+      materializeManagementQuotes({
+        packet,
+        response: {
+          facts: [],
+          managementQuotes: [
+            makeManagementQuoteCandidate(),
+            makeManagementQuoteCandidate({
+              quoteText: "The product is well received.",
+              speakerName: "Alex Roe",
+              speakerRole: "Investor Relations",
+              topic: "results",
+              confidence: 0.8,
+            }),
+          ],
+        },
+      }),
+    ).toEqual([
+      {
+        quoteId: deriveManagementQuoteId({
+          packetId: "packet:section-1",
+          primaryRecordId: "section-1",
+          quoteText: "We are entering 2026 with strong demand and healthy momentum",
+          speakerName: "Jane Doe",
+          speakerRole: "Chief Executive Officer",
+        }),
+        packetId: "packet:section-1",
+        primaryRecordId: "section-1",
+        speakerName: "Jane Doe",
+        speakerRole: "Chief Executive Officer",
+        quoteText: "We are entering 2026 with strong demand and healthy momentum",
+        topic: "guidance",
+        confidence: 0.95,
+        evidenceBlockIds: ["section-1"],
+        sources: [
+          {
+            type: "offset-range",
+            startOffset: 10,
+            endOffset: 120,
+          },
+          {
+            type: "xpath",
+            value: "/html/body/p[1]",
+          },
+        ],
+      },
+    ])
+  })
+
+  test("materializes adjacent API_2023_Q1 management quotes from unified extractor output", () => {
+    const packet: EvidencePacket = {
+      packetId: "packet:api-2023-q1-section-3",
+      primaryRecordId: "section-3",
+      primaryKind: "section",
+      blockIds: ["section-3"],
+      blocks: [
+        makePacketBlock({
+          recordId: "section-3",
+          kind: "section",
+          role: "primary",
+          text: api2023Q1ManagementCommentary,
+          html: `<p>${api2023Q1ManagementCommentary}</p>`,
+          startIndex: 100,
+          endIndex: 1700,
+          xpaths: ["/html/body/div/p[2]"],
+        }),
+      ],
+      usedFallback: false,
+    }
+
+    expect(
+      materializeManagementQuotes({
+        packet,
+        response: {
+          facts: [],
+          managementQuotes: [
+            {
+              quoteText:
+                "Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand,",
+              speakerName: "Tony Zhao",
+              speakerRole: "founder, chairman and CEO of Agora, Inc.",
+              topic: "strategy",
+              confidence: 0.94,
+              evidenceBlockIds: ["section-3", "missing-block"],
+            },
+            {
+              quoteText:
+                "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge.",
+              speakerName: "Tony Zhao",
+              speakerRole: "founder, chairman and CEO of Agora, Inc.",
+              topic: "strategy",
+              confidence: 0.94,
+              evidenceBlockIds: ["section-3"],
+            },
+          ],
+        },
+      }),
+    ).toEqual([
+      {
+        quoteId: deriveManagementQuoteId({
+          packetId: "packet:api-2023-q1-section-3",
+          primaryRecordId: "section-3",
+          quoteText:
+            "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge.",
+          speakerName: "Tony Zhao",
+          speakerRole: "founder, chairman and CEO of Agora, Inc",
+        }),
+        packetId: "packet:api-2023-q1-section-3",
+        primaryRecordId: "section-3",
+        speakerName: "Tony Zhao",
+        speakerRole: "founder, chairman and CEO of Agora, Inc",
+        quoteText:
+          "We believe that this strategic reorganization will allow us to optimally focus our resources on the priorities of each business - driving growth for the Agora business and competing more effectively for the Shengwang business - while taking into consideration the unique economic and product needs of customers in each market. This new organizational structure will also enable us to become more agile as new opportunities emerge.",
+        topic: "strategy",
+        confidence: 0.94,
+        evidenceBlockIds: ["section-3"],
+        sources: [
+          {
+            type: "offset-range",
+            startOffset: 100,
+            endOffset: 1700,
+          },
+          {
+            type: "xpath",
+            value: "/html/body/div/p[2]",
+          },
+        ],
+      },
+      {
+        quoteId: deriveManagementQuoteId({
+          packetId: "packet:api-2023-q1-section-3",
+          primaryRecordId: "section-3",
+          quoteText:
+            "Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand",
+          speakerName: "Tony Zhao",
+          speakerRole: "founder, chairman and CEO of Agora, Inc",
+        }),
+        packetId: "packet:api-2023-q1-section-3",
+        primaryRecordId: "section-3",
+        speakerName: "Tony Zhao",
+        speakerRole: "founder, chairman and CEO of Agora, Inc",
+        quoteText:
+          "Over the past few months, we have worked diligently to streamline our organizational structure and improve our operational efficiency. Going forward, we will operate two independent divisions under separate brands and led by separate leadership teams. The U.S. and international business will operate under the Agora brand, and the China business will operate under the Shengwang brand",
+        topic: "strategy",
+        confidence: 0.94,
+        evidenceBlockIds: ["section-3"],
+        sources: [
+          {
+            type: "offset-range",
+            startOffset: 100,
+            endOffset: 1700,
+          },
+          {
+            type: "xpath",
+            value: "/html/body/div/p[2]",
+          },
+        ],
+      },
+    ])
+  })
+
   test("materializes packet facts with deterministic sources and stable ids", async () => {
-    const rawResponse = JSON.stringify({ facts: [makeCandidate()] })
+    const rawResponse = JSON.stringify({ facts: [makeCandidate()], managementQuotes: [] })
 
     const [leftFact] = await Effect.runPromise(
-      materializePacketFacts({
-        packet: samplePacket,
-        response: { facts: [makeCandidate()] },
-        rawResponse,
-      }),
+        materializePacketFacts({
+          packet: samplePacket,
+          response: { facts: [makeCandidate()], managementQuotes: [] },
+          rawResponse,
+        }),
     )
     const [rightFact] = await Effect.runPromise(
-      materializePacketFacts({
-        packet: samplePacket,
-        response: { facts: [makeCandidate()] },
-        rawResponse,
-      }),
+        materializePacketFacts({
+          packet: samplePacket,
+          response: { facts: [makeCandidate()], managementQuotes: [] },
+          rawResponse,
+        }),
     )
 
     expect(leftFact?.factId).toBe(rightFact?.factId)
@@ -331,8 +533,12 @@ describe("EvidenceExtractor", () => {
                 evidenceBlockIds: ["table-2", "section-999"],
               }),
             ],
+            managementQuotes: [],
           },
-          rawResponse: JSON.stringify({ facts: [makeCandidate({ evidenceBlockIds: ["table-2", "section-999"] })] }),
+          rawResponse: JSON.stringify({
+            facts: [makeCandidate({ evidenceBlockIds: ["table-2", "section-999"] })],
+            managementQuotes: [],
+          }),
         }),
       ),
     ).rejects.toMatchObject({
@@ -351,8 +557,12 @@ describe("EvidenceExtractor", () => {
                 evidenceBlockIds: ["section-1"],
               }),
             ],
+            managementQuotes: [],
           },
-          rawResponse: JSON.stringify({ facts: [makeCandidate({ evidenceBlockIds: ["section-1"] })] }),
+          rawResponse: JSON.stringify({
+            facts: [makeCandidate({ evidenceBlockIds: ["section-1"] })],
+            managementQuotes: [],
+          }),
         }),
       ),
     ).rejects.toMatchObject({
@@ -379,6 +589,7 @@ describe("EvidenceExtractor", () => {
                 confidence: 0.93,
               }),
             ],
+            managementQuotes: [],
           }),
           {
             prompt_tokens: 6,
@@ -417,7 +628,7 @@ describe("EvidenceExtractor", () => {
       .map((fact) => makeSnippetCandidate(fact))
     const clientLayer = makeClientLayer(() =>
       Effect.succeed([
-        makeClientResponse(JSON.stringify({ facts: packetFacts })),
+        makeClientResponse(JSON.stringify({ facts: packetFacts, managementQuotes: [] })),
         {} as never,
       ]),
     )
@@ -446,7 +657,7 @@ describe("EvidenceExtractor", () => {
       .map((fact) => makeSnippetCandidate(fact))
     const clientLayer = makeClientLayer(() =>
       Effect.succeed([
-        makeClientResponse(JSON.stringify({ facts: packetFacts })),
+        makeClientResponse(JSON.stringify({ facts: packetFacts, managementQuotes: [] })),
         {} as never,
       ]),
     )
@@ -530,8 +741,9 @@ describe("EvidenceExtractor", () => {
               confidence: 0.82,
             },
           ],
+          managementQuotes: [],
         },
-        rawResponse: JSON.stringify({ facts: [] }),
+        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
       }),
     )
 
@@ -564,8 +776,9 @@ describe("EvidenceExtractor", () => {
               confidence: 0.81,
             }),
           ],
+          managementQuotes: [],
         },
-        rawResponse: JSON.stringify({ facts: [] }),
+        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
       }),
     )
 
@@ -608,8 +821,9 @@ describe("EvidenceExtractor", () => {
               confidence: 0.93,
             },
           ],
+          managementQuotes: [],
         },
-        rawResponse: JSON.stringify({ facts: [] }),
+        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
       }),
     )
 
@@ -654,8 +868,9 @@ describe("EvidenceExtractor", () => {
               confidence: 0.82,
             },
           ],
+          managementQuotes: [],
         },
-        rawResponse: JSON.stringify({ facts: [] }),
+        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
       }),
     )
 
@@ -688,8 +903,9 @@ describe("EvidenceExtractor", () => {
               confidence: 0.84,
             }),
           ],
+          managementQuotes: [],
         },
-        rawResponse: JSON.stringify({ facts: [] }),
+        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
       }),
     )
 
@@ -722,8 +938,9 @@ describe("EvidenceExtractor", () => {
               metricName: "Cash and cash equivalents at the end of the period",
             }),
           ],
+          managementQuotes: [],
         },
-        rawResponse: JSON.stringify({ facts: [] }),
+        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
       }),
     )
 
@@ -750,12 +967,13 @@ describe("EvidenceExtractor", () => {
               period: {
                 label: "First Quarter",
                 fiscalPeriod: null,
-                fiscalYear: 2026,
+              fiscalYear: 2026,
               },
             }),
           ],
+          managementQuotes: [],
         },
-        rawResponse: JSON.stringify({ facts: [] }),
+        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
       }),
     )
 
@@ -785,8 +1003,9 @@ describe("EvidenceExtractor", () => {
               evidenceBlockIds: ["table-10"],
             }),
           ],
+          managementQuotes: [],
         },
-        rawResponse: JSON.stringify({ facts: [] }),
+        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
       }),
     )
 
@@ -822,12 +1041,13 @@ describe("EvidenceExtractor", () => {
                 kind: "money",
                 amount: "12,860",
                 currency: "USD",
-                scale: "billions",
+              scale: "billions",
               },
             }),
           ],
+          managementQuotes: [],
         },
-        rawResponse: JSON.stringify({ facts: [] }),
+        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
       }),
     )
 
@@ -861,8 +1081,9 @@ describe("EvidenceExtractor", () => {
               evidenceBlockIds: ["table-10"],
             }),
           ],
+          managementQuotes: [],
         },
-        rawResponse: JSON.stringify({ facts: [] }),
+        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
       }),
     )
 
@@ -890,8 +1111,9 @@ describe("EvidenceExtractor", () => {
               evidenceBlockIds: ["table-10"],
             }),
           ],
+          managementQuotes: [],
         },
-        rawResponse: JSON.stringify({ facts: [] }),
+        rawResponse: JSON.stringify({ facts: [], managementQuotes: [] }),
       }),
     )
 
@@ -935,7 +1157,7 @@ describe("EvidenceExtractor", () => {
     })
   })
 
-  test("falls back locally with the schema cause when the provider returns an unsupported scale", async () => {
+  test("drops malformed fact candidates without falling back the packet", async () => {
     const clientLayer = makeClientLayer(() =>
       Effect.succeed([
         makeClientResponse(
@@ -946,10 +1168,11 @@ describe("EvidenceExtractor", () => {
                   kind: "money",
                   amount: "92.3",
                   currency: "USD",
-                  scale: "units",
+                  scale: "units" as never,
                 },
               }),
             ],
+            managementQuotes: [],
           }),
           {
             prompt_tokens: 4,
@@ -971,12 +1194,12 @@ describe("EvidenceExtractor", () => {
 
     expect(result.packetId).toBe("packet:table-2")
     expect(result.facts).toEqual([])
-    expect(result.usedFallback).toBe(true)
-    expect(result.errorMessage).toContain("Extractor response did not match the expected JSON schema")
-    expect(result.errorMessage).toContain('Expected "ones" | "thousands" | "millions" | "billions", got "units"')
+    expect(result.managementQuotes).toEqual([])
+    expect(result.usedFallback).toBe(false)
+    expect(result.errorMessage).toBeNull()
   })
 
-  test("falls back locally when the provider cites unknown packet block ids", async () => {
+  test("drops contract-invalid fact candidates without falling back the packet", async () => {
     const clientLayer = makeClientLayer(() =>
       Effect.succeed([
         makeClientResponse(
@@ -986,6 +1209,7 @@ describe("EvidenceExtractor", () => {
                 evidenceBlockIds: ["table-2", "section-999"],
               }),
             ],
+            managementQuotes: [],
           }),
           {
             prompt_tokens: 5,
@@ -1007,12 +1231,97 @@ describe("EvidenceExtractor", () => {
 
     expect(result.packetId).toBe("packet:table-2")
     expect(result.facts).toEqual([])
-    expect(result.usedFallback).toBe(true)
-    expect(result.errorMessage).toContain("unknown packet block id")
+    expect(result.managementQuotes).toEqual([])
+    expect(result.usedFallback).toBe(false)
+    expect(result.errorMessage).toBeNull()
     expect(result.usage).toEqual({
-      inputTokens: 10,
-      outputTokens: 6,
+      inputTokens: 5,
+      outputTokens: 3,
       totalCostUsd: 0,
     })
+  })
+
+  test("keeps valid quotes when malformed fact candidates are present in the same response", async () => {
+    const quotePacket: EvidencePacket = {
+      packetId: "packet:section-1",
+      primaryRecordId: "section-1",
+      primaryKind: "section",
+      blockIds: ["section-1"],
+      blocks: [
+        makePacketBlock({
+          recordId: "section-1",
+          kind: "section",
+          role: "primary",
+          text:
+            'Financial Outlook "We are entering 2026 with strong demand and healthy momentum," said Jane Doe, Chief Executive Officer.',
+          html:
+            '<h2>Financial Outlook</h2><p>"We are entering 2026 with strong demand and healthy momentum," said Jane Doe, Chief Executive Officer.</p>',
+          startIndex: 10,
+          endIndex: 120,
+          xpaths: ["/html/body/p[1]"],
+        }),
+      ],
+      usedFallback: false,
+    }
+    const clientLayer = makeClientLayer(() =>
+      Effect.succeed([
+        makeClientResponse(
+          JSON.stringify({
+            facts: [
+              {
+                factType: "revenue-guidance",
+                metricName: "Revenue guidance",
+                value: {
+                  kind: "text",
+                },
+                period: null,
+                segmentName: null,
+                financialStatementAccount: null,
+                counterparty: null,
+                rowLabel: null,
+                columnLabel: null,
+                noteTopic: null,
+                accountingBasis: "unknown",
+                temporalKind: "guidance",
+                evidenceBlockIds: ["section-1"],
+                confidence: 0.8,
+              },
+            ],
+            managementQuotes: [
+              {
+                quoteText: "We are entering 2026 with strong demand and healthy momentum",
+                speakerName: "Jane Doe",
+                speakerRole: "Chief Executive Officer",
+                topic: "guidance",
+                confidence: 0.95,
+                evidenceBlockIds: ["section-1"],
+              },
+            ],
+          }),
+        ),
+        {} as never,
+      ]),
+    )
+
+    const result = await runExtractorEffect(
+      Effect.gen(function* () {
+        const extractor = yield* EvidenceExtractor
+        return yield* extractor.extractPacket(quotePacket)
+      }),
+      clientLayer,
+    )
+
+    expect(result.usedFallback).toBe(false)
+    expect(result.errorMessage).toBeNull()
+    expect(result.facts).toEqual([])
+    expect(result.managementQuotes).toEqual([
+      expect.objectContaining({
+        packetId: "packet:section-1",
+        primaryRecordId: "section-1",
+        speakerName: "Jane Doe",
+        speakerRole: "Chief Executive Officer",
+        topic: "guidance",
+      }),
+    ])
   })
 })

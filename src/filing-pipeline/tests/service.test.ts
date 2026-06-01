@@ -20,6 +20,7 @@ import { pipelineLlmRequestLimiterLayer } from "../../llm-request-limiter.js"
 const sampleHtml = [
   "<html><body>",
   "<h2>Financial Outlook</h2>",
+  '<p>"We are entering 2026 with strong demand and healthy momentum," said Jane Doe, Chief Executive Officer.</p>',
   "<p>Revenue increased 20% year over year.</p>",
   "<table><tr><th>Metric</th><th>Value</th></tr><tr><td>Revenue</td><td>$100M</td></tr></table>",
   "<p>Contacts: ir@example.com</p>",
@@ -119,6 +120,16 @@ const makePipelineClientLayer = (options?: {
                   confidence: 0.9,
                 },
               ],
+              managementQuotes: [
+                {
+                  quoteText: "We are entering 2026 with strong demand and healthy momentum",
+                  speakerName: "Jane Doe",
+                  speakerRole: "Chief Executive Officer",
+                  topic: "guidance",
+                  confidence: 0.95,
+                  evidenceBlockIds: ["section-1"],
+                },
+              ],
             }),
             {
               prompt_tokens: 7,
@@ -130,7 +141,7 @@ const makePipelineClientLayer = (options?: {
         ])
       }
 
-      if (userPrompt.includes('"packetId": "packet:table-16"')) {
+      if (userPrompt.includes('"packetId": "packet:table-18"')) {
         return Effect.succeed([
           makeClientResponse(
             JSON.stringify({
@@ -153,10 +164,11 @@ const makePipelineClientLayer = (options?: {
                   noteTopic: null,
                   accountingBasis: "gaap",
                   temporalKind: "actual",
-                  evidenceBlockIds: ["table-16"],
+                  evidenceBlockIds: ["table-18"],
                   confidence: 0.97,
                 },
               ],
+              managementQuotes: [],
             }),
             {
               prompt_tokens: 7,
@@ -170,7 +182,7 @@ const makePipelineClientLayer = (options?: {
 
       return Effect.succeed([
         makeClientResponse(
-          JSON.stringify({ facts: [] }),
+          JSON.stringify({ facts: [], managementQuotes: [] }),
           {
             prompt_tokens: 7,
             completion_tokens: 1,
@@ -227,16 +239,26 @@ describe("FilingPipeline", () => {
     expect(result.blockClassifications).toHaveLength(result.document.flattened.length)
     expect(result.evidencePackets).toHaveLength(2)
     expect(result.packetExtractions).toHaveLength(result.evidencePackets.length)
-    expect(result.evidencePackets.map((packet) => packet.primaryRecordId)).toEqual(["section-1", "table-16"])
+    expect(result.evidencePackets.map((packet) => packet.primaryRecordId)).toEqual(["section-1", "table-18"])
     expect(result.blockClassifications.every((classification) => classification.usedFallback === false)).toBe(true)
     expect(result.packetExtractions.every((packetExtraction) => packetExtraction.usedFallback === false)).toBe(true)
     expect(result.facts).toHaveLength(2)
     expect(result.observations).toHaveLength(2)
+    expect(result.managementQuotes).toEqual([
+      expect.objectContaining({
+        packetId: "packet:section-1",
+        primaryRecordId: "section-1",
+        speakerName: "Jane Doe",
+        speakerRole: "Chief Executive Officer",
+        topic: "guidance",
+      }),
+    ])
     expect(result.facts.map((fact) => fact.factType)).toEqual(["revenue-growth", "revenue"])
     expect(result.observations.map((observation) => observation.observationId)).toEqual(result.facts.map((fact) => fact.factId))
     expect(result.consolidated.filing.sourceFileName).toBe("sample.html")
     expect(result.consolidated.filing.documentTitle).toBe(null)
     expect(result.consolidated.filingId).toBe("sample")
+    expect(result.consolidated.managementQuotes).toEqual(result.managementQuotes)
     expect(result.consolidated.facts).toHaveLength(2)
     expect(result.consolidated.conflicts).toEqual([])
     expect(result.consolidated.candidateFacts).toEqual(result.facts)
@@ -280,8 +302,10 @@ describe("FilingPipeline", () => {
     )
     expect(result.facts).toEqual([])
     expect(result.observations).toEqual([])
+    expect(result.managementQuotes).toEqual([])
     expect(result.consolidated.facts).toEqual([])
     expect(result.consolidated.conflicts).toEqual([])
+    expect(result.consolidated.managementQuotes).toEqual(result.managementQuotes)
   })
 
   test("preserves filing-level conflicts when packet candidates disagree", async () => {
@@ -332,13 +356,23 @@ describe("FilingPipeline", () => {
                     confidence: 0.9,
                   },
                 ],
+                managementQuotes: [
+                  {
+                    quoteText: "We are entering 2026 with strong demand and healthy momentum",
+                    speakerName: "Jane Doe",
+                    speakerRole: "Chief Executive Officer",
+                    topic: "guidance",
+                    confidence: 0.95,
+                    evidenceBlockIds: ["section-1"],
+                  },
+                ],
               }),
             ),
             {} as never,
           ])
         }
 
-        if (userPrompt.includes('"packetId": "packet:table-16"')) {
+        if (userPrompt.includes('"packetId": "packet:table-18"')) {
           return Effect.succeed([
             makeClientResponse(
               JSON.stringify({
@@ -365,10 +399,11 @@ describe("FilingPipeline", () => {
                     noteTopic: null,
                     accountingBasis: "gaap",
                     temporalKind: "actual",
-                    evidenceBlockIds: ["table-16"],
+                    evidenceBlockIds: ["table-18"],
                     confidence: 0.97,
                   },
                 ],
+                managementQuotes: [],
               }),
             ),
             {} as never,
@@ -376,7 +411,7 @@ describe("FilingPipeline", () => {
         }
 
         return Effect.succeed([
-          makeClientResponse(JSON.stringify({ facts: [] })),
+          makeClientResponse(JSON.stringify({ facts: [], managementQuotes: [] })),
           {} as never,
         ])
       }
@@ -397,7 +432,9 @@ describe("FilingPipeline", () => {
 
     expect(result.facts).toHaveLength(2)
     expect(result.observations).toHaveLength(2)
+    expect(result.managementQuotes).toHaveLength(1)
     expect(result.consolidated.filingId).toBe("WEAV:2025:Q4")
+    expect(result.consolidated.managementQuotes).toEqual(result.managementQuotes)
     expect(result.consolidated.facts).toEqual([])
     expect(result.consolidated.conflicts).toHaveLength(1)
     expect(result.consolidated.conflicts[0]?.semanticIdentity.conceptId).toBe("revenue")
